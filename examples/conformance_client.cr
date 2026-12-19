@@ -14,7 +14,16 @@ scenario = ENV["MCP_CONFORMANCE_SCENARIO"]? || ""
 version = ENV["MCP_CONFORMANCE_PROTOCOL_VERSION"]?
 context = JSON.parse(ENV["MCP_CONFORMANCE_CONTEXT"]? || "{}")
 
-client = MCP::Client.http(url)
+# OAuth for the auth/* scenarios: the mock authorization server approves
+# without interaction, so the headless user agent reads the redirect.
+auth = MCP::OAuth::Authorizer.new(redirect_uri: "http://localhost:3000/callback",
+  client_name: "mcp-cr-conformance-client",
+  client_metadata_url: "https://conformance-test.local/client-metadata.json")
+if (id = context["client_id"]?.try(&.as_s?)) && (issuer = context["issuer"]?.try(&.as_s?))
+  auth.pre_register(id, context["client_secret"]?.try(&.as_s?), issuer: issuer)
+end
+
+client = MCP::Client.http(url, auth: auth)
 client.client_info = MCP::Protocol::Implementation.new("mcp-cr-conformance-client", MCP::VERSION)
 client.protocol_versions = [version] if version && MCP::Protocol.supported?(version)
 client.on_elicit do |params|
@@ -79,6 +88,9 @@ begin
     client.call_tool("test_client_elicitation_defaults")
   when "sse-retry"
     client.call_tool("test_reconnection")
+  when .starts_with?("auth/")
+    client.list_tools
+    client.call_tool("test-tool") unless scenario == "auth/pre-registration"
   else
     client.list_tools if client.server_capabilities["tools"]?
   end

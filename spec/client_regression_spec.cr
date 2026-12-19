@@ -151,6 +151,18 @@ describe "client regressions" do
       end
     end
 
+    it "does not downgrade on a server error during the probe" do
+      script = ->(ctx : HTTP::Server::Context, _msg : JSON::Any?, _f : FakeMCP) do
+        ctx.response.status_code = 503
+        ctx.response.print "busy"
+        nil
+      end
+      with_fake(script) do |url, fake|
+        expect_raises(MCP::Client::TransportError, /503/) { MCP::Client.http(url).connect }
+        fake.count("initialize").should eq 0
+      end
+    end
+
     it "falls back to initialize when -32022 names only legacy versions" do
       script = ->(ctx : HTTP::Server::Context, msg : JSON::Any?, _f : FakeMCP) do
         m = msg.not_nil!

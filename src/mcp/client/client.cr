@@ -147,8 +147,8 @@ module MCP
 
     # Talks Streamable HTTP to *url*.
     def self.http(url : String | URI, *, headers : HTTP::Headers = HTTP::Headers.new,
-                  tls : HTTP::Client::TLSContext = nil) : Client
-      new(HTTPTransport.new(url, headers, tls))
+                  tls : HTTP::Client::TLSContext = nil, auth : OAuth::Authorizer? = nil) : Client
+      new(HTTPTransport.new(url, headers, tls, auth))
     end
 
     # Connects to a server in the same process (tests).
@@ -254,19 +254,26 @@ module MCP
           # A modern server whose versions we do not speak: no fallback.
           raise ex if supported.any? { |v| Protocol.modern_era?(v) } && supported.none? { |v| Protocol.legacy?(v) }
         end
+        raise ex unless legacy_allowed?
         connect_legacy
       rescue ex : TransportError
-        # A 4xx without a modern error body identifies a legacy server; a
-        # network failure tells nothing, so it is not a reason to downgrade.
-        raise ex if @transport.http? && ex.status.nil?
+        # Only 400/404/405 without a modern error body identify a legacy
+        # server; network failures and other statuses (5xx, ...) tell nothing,
+        # so they are no reason to downgrade.
+        raise ex if @transport.http? && !ex.status.in?(400, 404, 405)
+        raise ex unless legacy_allowed?
         Log.debug { "modern probe failed (#{ex.message}), falling back to initialize" }
         connect_legacy
       rescue ex : TimeoutError
         # A silent stdio server is a legacy one; over HTTP a timeout is not
         # an era signal.
-        raise ex if @transport.http?
+        raise ex if @transport.http? || !legacy_allowed?
         connect_legacy
       end
+    end
+
+    private def legacy_allowed? : Bool
+      protocol_versions.any? { |v| Protocol.legacy?(v) }
     end
 
     private def supported_list(data : JSON::Any?) : Array(String)?

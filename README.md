@@ -214,6 +214,41 @@ HTTP GET). `server.close` ends all subscriptions gracefully.
 `request_state_ttl`, `keepalive_interval`, `logging` (the deprecated logging
 capability; `ctx.log_info(...)` etc.).
 
+## OAuth
+
+The server side is a resource server in front of the MCP endpoint (RFC 9728
+metadata, `401`/`403` challenges, audience and scope checks):
+
+```crystal
+auth = MCP::OAuth::ResourceServer.new("https://mcp.example.com/mcp", ["https://auth.example.com"],
+  verifier: MCP::OAuth::Introspection.new("https://auth.example.com/introspect", "rs", "secret").to_proc,
+  scopes_supported: ["mcp:read", "mcp:write"], required_scopes: ["mcp:read"])
+HTTP::Server.new([auth, MCP::HTTPHandler.new(server, path: "/mcp", allowed_hosts: ["mcp.example.com"],
+  principal: MCP::OAuth.principal)])
+```
+
+The verifier is any `String -> MCP::OAuth::TokenInfo?` (JWT validation,
+introspection, a database). Tools read the token with `ctx.oauth` and ask for
+more with `ctx.require_scopes!("mcp:write")`, which answers
+`403 insufficient_scope` so the client steps up.
+
+The client side is `MCP::OAuth::Authorizer`: protected resource and
+authorization server discovery (RFC 9728, RFC 8414, OpenID Connect), client
+registration (pre-registered, client ID metadata document, RFC 7591), the
+authorization code flow with PKCE, RFC 8707 resource indicators, RFC 9207
+issuer checks, scope step-up, refresh, and re-registration when the server
+moves to another authorization server:
+
+```crystal
+redirect = "http://127.0.0.1:8976/callback"
+auth = MCP::OAuth::Authorizer.new(redirect_uri: redirect,
+  user_agent: MCP::OAuth.loopback_user_agent(redirect) { |url| Process.run("xdg-open", [url.to_s]) })
+client = MCP::Client.http("https://mcp.example.com/mcp", auth: auth)
+```
+
+Credentials and tokens are kept per authorization server in a `Store`
+(in memory by default; implement it to persist them securely).
+
 ## Client
 
 ```crystal
@@ -268,7 +303,8 @@ claude mcp add mcp-cr-demo -- $PWD/bin/demo-stdio
 ```
 
 Not implemented: the tasks and skills extensions, the deprecated 2024-11-05
-HTTP+SSE transport and OAuth authorization (put your own auth in front).
+HTTP+SSE transport, and the OAuth extensions (client credentials, DPoP,
+enterprise-managed authorization, workload identity).
 
 ## Contributors
 

@@ -17,12 +17,14 @@ module MCP
 
       getter uri : URI
       getter session_id : String?
+      # OAuth authorization for servers that demand it (401/403 challenges).
+      property auth : OAuth::Authorizer?
       @legacy_version : String? = nil
       @stream_cancel : Channel(Nil)? = nil
 
       # *headers* are sent with every request (for example `Authorization`).
       def initialize(url : String | URI, headers : HTTP::Headers = HTTP::Headers.new,
-                     @tls : HTTP::Client::TLSContext = nil)
+                     @tls : HTTP::Client::TLSContext = nil, @auth : OAuth::Authorizer? = nil)
         @uri = url.is_a?(URI) ? url : URI.parse(url)
         @headers = HTTP::Headers.new
         headers.each do |name, values|
@@ -58,6 +60,34 @@ module MCP
       def request(request : JSONRPC::Request, headers : HTTP::Headers, timeout : Time::Span,
                   cancel : Channel(Nil)? = nil,
                   on_notification : (JSONRPC::Notification ->)? = nil) : JSONRPC::Response
+        with_auth { request_once(request, headers, timeout, cancel, on_notification) }
+      end
+
+      # Runs *block*; when the server answers with an OAuth challenge and an
+      # `Authorizer` is configured, authorizes (or steps up) and runs it
+      # again, at most `Authorizer#max_attempts` times.
+      private def with_auth(&)
+        attempts = 0
+        loop do
+          return yield
+        rescue ex : AuthChallenge
+          auth = @auth
+          if auth.nil? || attempts >= auth.max_attempts ||
+             (ex.status == 403 && (!ex.challenge.insufficient_scope? || auth.futile?(ex.challenge)))
+            raise TransportError.new("authorization required: HTTP #{ex.status}", ex.status)
+          end
+          attempts += 1
+          begin
+            auth.authorize(@uri, ex.challenge)
+          rescue err : OAuth::AuthorizationError
+            raise TransportError.new("authorization failed: #{err.message}", ex.status)
+          end
+        end
+      end
+
+      private def request_once(request : JSONRPC::Request, headers : HTTP::Headers, timeout : Time::Span,
+                               cancel : Channel(Nil)?,
+                               on_notification : (JSONRPC::Notification ->)?) : JSONRPC::Response
         h = build_headers(headers)
         h["Accept"] = "application/json, text/event-stream"
         h["Content-Type"] = "application/json"
@@ -119,7 +149,22 @@ module MCP
       end
 
       def notify(notification : JSONRPC::Notification, headers : HTTP::Headers) : Nil
-        post_message(notification.to_json, headers)
+        with_auth { post_message(notification.to_json, headers) }
+      end
+
+      # Raised for 401/403 answers carrying a Bearer challenge.
+      class AuthChallenge < TransportError
+        getter challenge : OAuth::Challenge
+
+        def initialize(@challenge : OAuth::Challenge, status : Int32)
+          super("authorization required", status)
+        end
+      end
+
+      private def check_challenge(status : Int32, headers : HTTP::Headers) : Nil
+        return unless status == 401 || status == 403
+        challenge = OAuth::Challenge.parse(headers["WWW-Authenticate"]?) || return
+        raise AuthChallenge.new(challenge, status)
       end
 
       # Ends the legacy session (DELETE) and the GET stream.
@@ -150,6 +195,7 @@ module MCP
         if id = response.headers["Mcp-Session-Id"]?
           @session_id = id
         end
+        check_challenge(response.status_code, response.headers)
         if response.status_code == 404 && @session_id && request.method != "initialize"
           @session_id = nil
           raise SessionExpired.new("session expired", 404)
@@ -238,6 +284,7 @@ module MCP
         client = new_client(30.seconds)
         begin
           response = client.post(path, headers: h, body: body)
+          check_challenge(response.status_code, response.headers)
           unless response.status_code == 202 || response.success?
             raise TransportError.new("server rejected message: HTTP #{response.status_code}", response.status_code, response.body)
           end
@@ -323,6 +370,9 @@ module MCP
         end
         if (version = @legacy_version) && !h.has_key?("MCP-Protocol-Version")
           h["MCP-Protocol-Version"] = version
+        end
+        if token = @auth.try(&.access_token)
+          h["Authorization"] = "Bearer #{token}"
         end
         h
       end

@@ -55,6 +55,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- OAuth: `MCP::OAuth::ResourceServer` (RFC 9728 metadata, bearer challenges,
+  audience/scope checks, `ctx.oauth`, `ctx.require_scopes!`, RFC 7662
+  introspection) and `MCP::OAuth::Authorizer` for clients (discovery, DCR,
+  CIMD, pre-registration, PKCE, resource indicators, iss validation, step-up,
+  refresh, authorization server binding), wired into `Client.http(auth:)`.
+  Passes all non-extension auth scenarios of the official conformance suite.
 - The client waits for the legacy GET stream to be established after
   `initialize`, so server requests sent on it right away are not lost
   (found by the official conformance suite).

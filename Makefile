@@ -24,8 +24,8 @@ conformance: .venv/bin/python
 
 # Runs the official MCP conformance suite (needs Node.js) against the
 # fixture server in examples/conformance_server.cr, once per revision.
-# Client scenarios run individually; the OAuth (auth/*) and extension
-# scenarios are out of scope for this library.
+# Client scenarios run individually; the OAuth extension scenarios
+# (client credentials, DPoP, enterprise, workload identity) are out of scope.
 CONFORMANCE ?= npx -y @modelcontextprotocol/conformance@0.2.0
 conformance-suite:
 	crystal build examples/conformance_server.cr -o bin/conformance_server
@@ -45,6 +45,17 @@ conformance-suite:
 	done; \
 	for s in initialize tools_call; do \
 		$(CONFORMANCE) client --command bin/conformance_client --scenario $$s --spec-version 2025-06-18 || status=1; \
+	done; \
+	for s in metadata-default metadata-var1 metadata-var2 metadata-var3 basic-cimd scope-from-www-authenticate \
+	         scope-from-scopes-supported scope-omitted-when-undefined scope-step-up scope-retry-limit \
+	         token-endpoint-auth-basic token-endpoint-auth-post token-endpoint-auth-none pre-registration \
+	         resource-mismatch offline-access-scope offline-access-not-supported authorization-server-migration \
+	         iss-supported iss-not-advertised iss-supported-missing iss-wrong-issuer iss-unexpected iss-normalized \
+	         metadata-issuer-mismatch; do \
+		$(CONFORMANCE) client --command bin/conformance_client --scenario auth/$$s --spec-version 2026-07-28 || status=1; \
+	done; \
+	for s in 2025-03-26-oauth-metadata-backcompat 2025-03-26-oauth-endpoint-fallback; do \
+		$(CONFORMANCE) client --command bin/conformance_client --scenario auth/$$s --spec-version 2025-03-26 || status=1; \
 	done; \
 	exit $$status
 
