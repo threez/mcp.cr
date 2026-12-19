@@ -1,0 +1,35 @@
+name: Release
+
+# Shards are published by git tags: push a tag "vX.Y.Z" matching shard.yml's
+# version (see `make version` / `make tag`) to publish a release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: GitHub release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: crystal-lang/install-crystal@v1
+        with:
+          crystal: 1.22.2
+      - run: shards install
+      - name: Check that the tag matches shard.yml and MCP::VERSION
+        run: |
+          V=$(grep '^version:' shard.yml | sed -E 's/^version:[[:space:]]*//')
+          test "v$V" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME != shard.yml v$V"; exit 1; }
+          grep -q "VERSION = \"$V\"" src/mcp.cr || { echo "src/mcp.cr VERSION != $V"; exit 1; }
+      - name: Run specs
+        run: crystal spec --order=random
+      - name: Create release with the changelog section of the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v v="${GITHUB_REF_NAME#v}" 'index($0, "## [" v "]") == 1 {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > notes.md
+          test -s notes.md || echo "See CHANGELOG.md" > notes.md
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
