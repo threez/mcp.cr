@@ -20,6 +20,7 @@ client for Crystal.
 dependencies:
   mcp:
     github: threez/mcp.cr
+    version: ~> 1.0
 ```
 
 ## Server

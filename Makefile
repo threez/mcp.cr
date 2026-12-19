@@ -78,7 +78,7 @@ clean:
 # Bump shard.yml's version first, then run `make version`.
 version:
 	@V=$$(grep '^version:' shard.yml | sed -E 's/^version:[[:space:]]*//'); \
-	for f in $$(grep -rl '^[[:space:]]*VERSION[[:space:]]*=[[:space:]]*"[^"]*"' src/ 2>/dev/null); do \
+	for f in src/mcp.cr; do \
 		sed -E "s/^([[:space:]]*VERSION[[:space:]]*=[[:space:]]*)\"[^\"]*\"/\\1\"$$V\"/" "$$f" > "$$f.tmp" && mv "$$f.tmp" "$$f"; \
 		echo "updated $$f to $$V"; \
 	done
