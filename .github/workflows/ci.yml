@@ -71,8 +71,6 @@ jobs:
     name: Official MCP conformance suite
     runs-on: ubuntu-latest
     needs: lint
-    # Informational until a baseline of expected failures is recorded.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: crystal-lang/install-crystal@v1
