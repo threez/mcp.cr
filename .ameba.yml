@@ -1,0 +1,15 @@
+Excluded:
+  - lib
+
+# Short block parameters (|k, v|, |m|) read fine in protocol code.
+Naming/BlockParameterName:
+  Enabled: false
+
+# Method dispatch and JSON Schema validation are inherently branchy.
+Metrics/CyclomaticComplexity:
+  Enabled: false
+
+Lint/NotNil:
+  Excluded:
+    - spec/**/*.cr
+    - examples/**/*.cr

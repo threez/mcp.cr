@@ -1,0 +1,24 @@
+name: mcp
+version: 0.1.0
+description: >
+  Model Context Protocol (MCP) server and client for Crystal. Speaks
+  2026-07-28 and the legacy 2025-11-25 / 2025-06-18 / 2025-03-26 revisions
+  over stdio and Streamable HTTP, and mounts as a plain HTTP::Handler
+  (Kemal, mux, or bare HTTP::Server).
+
+authors:
+  - Vincent Landgraf <vincent@landgrafx.de>
+
+crystal: '>= 1.19.1'
+
+license: MIT
+
+development_dependencies:
+  ameba:
+    github: crystal-ameba/ameba
+    version: ~> 1.7.0
+  mux:
+    github: threez/mux.cr
+  kemal:
+    github: kemalcr/kemal
+    version: ~> 1.15
