@@ -55,6 +55,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The client waits for the legacy GET stream to be established after
+  `initialize`, so server requests sent on it right away are not lost
+  (found by the official conformance suite).
 - Client `elicitation.form.applyDefaults`: `on_elicit(apply_defaults: true)`
   fills omitted form fields with schema defaults.
 - Sampling with tools: `tools`/`tool_choice` on sampling requests, gated by

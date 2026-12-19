@@ -24,6 +24,8 @@ conformance: .venv/bin/python
 
 # Runs the official MCP conformance suite (needs Node.js) against the
 # fixture server in examples/conformance_server.cr, once per revision.
+# Client scenarios run individually; the OAuth (auth/*) and extension
+# scenarios are out of scope for this library.
 CONFORMANCE ?= npx -y @modelcontextprotocol/conformance@0.2.0
 conformance-suite:
 	crystal build examples/conformance_server.cr -o bin/conformance_server
@@ -34,7 +36,16 @@ conformance-suite:
 		$(CONFORMANCE) server --url http://localhost:3917/mcp --spec-version $$v --suite all || status=1; \
 	done; \
 	kill $$PID; \
-	$(CONFORMANCE) client --command bin/conformance_client --suite core || status=1; \
+	for s in tools_call request-metadata sep-2322-client-request-state http-standard-headers http-custom-headers \
+	         http-invalid-tool-headers json-schema-ref-no-deref json-schema-2020-12-preservation; do \
+		$(CONFORMANCE) client --command bin/conformance_client --scenario $$s --spec-version 2026-07-28 || status=1; \
+	done; \
+	for s in initialize tools_call elicitation-sep1034-client-defaults sse-retry json-schema-2020-12-preservation; do \
+		$(CONFORMANCE) client --command bin/conformance_client --scenario $$s --spec-version 2025-11-25 || status=1; \
+	done; \
+	for s in initialize tools_call; do \
+		$(CONFORMANCE) client --command bin/conformance_client --scenario $$s --spec-version 2025-06-18 || status=1; \
+	done; \
 	exit $$status
 
 AMEBA=./lib/ameba/bin/ameba

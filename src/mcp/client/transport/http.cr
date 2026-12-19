@@ -38,7 +38,13 @@ module MCP
 
       def legacy_initialized(version : String) : Nil
         @legacy_version = version
-        open_stream
+        ready = open_stream
+        # Servers send requests unrelated to a client request on the GET
+        # stream; wait until it is established so none are lost.
+        select
+        when ready.receive?
+        when timeout(2.seconds)
+        end
       end
 
       # Forgets the legacy session (after it expired).
@@ -245,8 +251,14 @@ module MCP
       # Keeps the legacy GET stream for server notifications and requests
       # open, reconnecting (with `Last-Event-ID`) when it drops. A `405`
       # means the server offers no stream.
-      private def open_stream : Nil
-        return unless @session_id
+      # Returns a channel that is closed once the first attempt got its
+      # response headers (or failed).
+      private def open_stream : Channel(Nil)
+        ready = Channel(Nil).new
+        unless @session_id
+          ready.close
+          return ready
+        end
         @stream_cancel.try &.close
         cancel = Channel(Nil).new
         @stream_cancel = cancel
@@ -267,6 +279,7 @@ module MCP
                 h["Last-Event-ID"] = id
               end
               client.get(path, headers: h) do |response|
+                ready.close unless ready.closed?
                 if response.status_code == 405 || response.status_code == 404
                   stop = true
                   next
@@ -287,6 +300,7 @@ module MCP
               end
             rescue IO::Error | Socket::Error | SSEParser::TooLarge
             ensure
+              ready.close unless ready.closed?
               client.close rescue nil
             end
             break if stop || cancel.closed? || @session_id.nil?
@@ -298,6 +312,7 @@ module MCP
             backoff = {backoff * 2, 30.seconds}.min
           end
         end
+        ready
       end
 
       private def build_headers(extra : HTTP::Headers) : HTTP::Headers

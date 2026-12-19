@@ -316,6 +316,23 @@ describe "client regressions" do
       end
     end
 
+    it "opens the GET stream before sending the next request" do
+      script = legacy_fake do |ctx, msg, _fake|
+        if ctx.request.method == "GET"
+          FakeMCP.sse(ctx, [": open\n\n"])
+          sleep 300.milliseconds
+        else
+          FakeMCP.reply(ctx, msg.not_nil!["id"], text_result("ok"))
+        end
+      end
+      with_fake(script) do |url, fake|
+        client = MCP::Client.http(url)
+        client.call_tool("t").text.should eq "ok"
+        order = fake.hits.map { |h| h.http_method == "GET" ? "GET" : h.message.try(&.["method"]?).try(&.as_s) }
+        order.index!("GET").should be < order.index!("tools/call")
+      end
+    end
+
     it "re-initializes when the session expired" do
       server = demo_server
       server.protocol_versions = MCP::Protocol::LEGACY_VERSIONS.dup
