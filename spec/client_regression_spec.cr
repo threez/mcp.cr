@@ -447,3 +447,24 @@ describe "client regressions" do
     end
   end
 end
+
+describe "stdio process cleanup" do
+  it "terminates processes the server started when closing" do
+    transport = MCP::Client::StdioTransport.spawn("sh", ["-c", "sleep 300 & sleep 301 & cat > /dev/null"])
+    pid = transport.process.not_nil!.pid
+    sleep 200.milliseconds
+    children = MCP::Client::StdioTransport.descendants(pid)
+    children.size.should be >= 2 # the two sleeps (sh execs cat itself)
+    transport.close(500.milliseconds)
+    sleep 100.milliseconds
+    children.none? { |c| Process.exists?(c) }.should be_true
+  end
+
+  it "stops a server that ignores stdin EOF" do
+    transport = MCP::Client::StdioTransport.spawn("sh", ["-c", "trap '' TERM; sleep 300 & wait"])
+    started = Time.instant
+    transport.close(200.milliseconds)
+    (Time.instant - started).should be < 2.seconds
+    transport.process.not_nil!.terminated?.should be_true
+  end
+end

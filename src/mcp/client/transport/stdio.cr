@@ -59,26 +59,57 @@ module MCP
 
       # Closes stdin, waits for the process to exit and terminates it if it
       # does not.
-      def close : Nil
+      #
+      # Processes the server started are terminated too: their pids are
+      # recorded (with `pgrep -P`, when available) before shutdown begins,
+      # and any of them still alive after the server exited get SIGTERM and
+      # then SIGKILL.
+      def close(grace : Time::Span = 2.seconds) : Nil
         @mutex.synchronize { @closed = true }
+        process = @process
+        descendants = process ? StdioTransport.descendants(process.pid) : [] of Int64
         @writer.close rescue nil
-        if process = @process
-          done = Channel(Nil).new
-          ::spawn do
-            process.wait rescue nil
-            done.close
-          end
+        return unless process
+        done = Channel(Nil).new
+        ::spawn do
+          process.wait rescue nil
+          done.close
+        end
+        select
+        when done.receive?
+        when timeout(grace)
+          process.terminate rescue nil
           select
           when done.receive?
-          when timeout(2.seconds)
-            process.terminate rescue nil
-            select
-            when done.receive?
-            when timeout(2.seconds)
-              process.terminate(graceful: false) rescue nil
-            end
+          when timeout(grace)
+            process.terminate(graceful: false) rescue nil
           end
         end
+        StdioTransport.reap(descendants, grace)
+      end
+
+      # All descendants of *pid* (children first, recursively). Empty when
+      # `pgrep` is not available.
+      def self.descendants(pid : Int64) : Array(Int64)
+        output = IO::Memory.new
+        status = Process.run("pgrep", ["-P", pid.to_s], output: output, error: Process::Redirect::Close)
+        return [] of Int64 unless status.success?
+        children = output.to_s.split.compact_map(&.to_i64?)
+        children + children.flat_map { |c| descendants(c) }
+      rescue IO::Error | File::Error
+        [] of Int64
+      end
+
+      # Terminates the still-running *pids*, escalating to SIGKILL.
+      protected def self.reap(pids : Array(Int64), grace : Time::Span) : Nil
+        alive = pids.select { |pid| Process.exists?(pid) }
+        return if alive.empty?
+        alive.each { |pid| Process.signal(Signal::TERM, pid) rescue nil }
+        deadline = Time.instant + grace
+        while Time.instant < deadline && alive.any? { |pid| Process.exists?(pid) }
+          sleep 20.milliseconds
+        end
+        alive.each { |pid| Process.signal(Signal::KILL, pid) rescue nil if Process.exists?(pid) }
       end
 
       private def send_cancel(id : RequestId, reason : String) : Nil

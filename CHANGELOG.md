@@ -55,6 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The stdio client terminates processes the server started (recorded with
+  `pgrep -P` before shutdown) when closing.
 - Server-side SSE resumability for legacy sessions: event ids, priming
   events with `retry` (2025-11-25), an in-memory `EventStore`, replay via
   `GET` + `Last-Event-ID` (own session only) and `Context#close_stream`
