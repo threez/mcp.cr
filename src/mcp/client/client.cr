@@ -105,6 +105,10 @@ module MCP
     property probe_timeout : Time::Span = 10.seconds
     # Maximum MRTR rounds per request.
     property max_input_rounds : Int32 = 10
+    # Reuse cacheable results (2026-07-28 `ttlMs`) while they are fresh.
+    property? cache : Bool = true
+    # Upper bound for cache lifetimes, whatever the server says.
+    property max_cache_ttl : Time::Span = 24.hours
     # Protocol revisions this client may use, newest first.
     property protocol_versions : Array(String) = Protocol::ALL_VERSIONS.dup
 
@@ -122,6 +126,7 @@ module MCP
     @tool_cache = {} of String => Protocol::Tool
     @next_id = Atomic(Int64).new(0)
     @routes = {} of String => (JSONRPC::Notification ->)
+    @results = {} of String => {Time::Instant, Hash(String, JSON::Any)}
     @elicitation_waiters = {} of String => Channel(Nil)
     @completed_elicitations = Set(String).new
     @mutex = Mutex.new
@@ -367,10 +372,65 @@ module MCP
       end
     end
 
+    CACHEABLE = {"server/discover", "tools/list", "prompts/list", "resources/list", "resources/templates/list", "resources/read"}
+
+    # Drops cached results.
+    def clear_cache : Nil
+      @mutex.synchronize { @results.clear }
+    end
+
+    # Evicts cached results and tool schemas a change notification affects.
+    private def evict_for(notification : JSONRPC::Notification) : Nil
+      prefixes = case notification.method
+                 when "notifications/tools/list_changed"     then ["tools/list"]
+                 when "notifications/prompts/list_changed"   then ["prompts/list"]
+                 when "notifications/resources/list_changed" then ["resources/list", "resources/templates/list"]
+                 when "notifications/resources/updated"
+                   uri = notification.params!["uri"]?.try(&.as_s?)
+                   uri ? [cache_key("resources/read", {"uri" => JSON::Any.new(uri)})] : [] of String
+                 else [] of String
+                 end
+      return if prefixes.empty?
+      @mutex.synchronize do
+        @tool_cache.clear if notification.method == "notifications/tools/list_changed"
+        @results.reject! { |key, _| prefixes.any? { |p| key == p || key.starts_with?(p + "\u0000") } }
+      end
+    end
+
+    private def cache_key(method : String, params : Hash(String, JSON::Any)) : String
+      relevant = params.reject { |k, _| k == "_meta" }
+      "#{method}\u0000#{Schema.canonical_json(JSON::Any.new(relevant))}"
+    end
+
+    private def cached(method : String, params : Hash(String, JSON::Any)) : Hash(String, JSON::Any)?
+      return unless cache? && CACHEABLE.includes?(method)
+      key = cache_key(method, params)
+      @mutex.synchronize do
+        entry = @results[key]? || return
+        if Time.instant >= entry[0]
+          @results.delete(key)
+          return
+        end
+        entry[1].dup
+      end
+    end
+
+    private def remember(method : String, params : Hash(String, JSON::Any), result : Hash(String, JSON::Any)) : Nil
+      return unless cache? && CACHEABLE.includes?(method)
+      return if params.has_key?("inputResponses") || params.has_key?("requestState")
+      ttl = result["ttlMs"]?.try { |t| t.as_i64? || t.as_f?.try(&.to_i64) } || return
+      return unless ttl > 0
+      lifetime = {ttl.milliseconds, max_cache_ttl}.min
+      @mutex.synchronize { @results[cache_key(method, params)] = {Time.instant + lifetime, result.dup} }
+    end
+
     private def request_once(method : String, params : Hash(String, JSON::Any), progress : (Progress ->)?,
                              timeout : Time::Span, cancel : Channel(Nil)?,
                              on_notification : (JSONRPC::Notification ->)?) : Hash(String, JSON::Any)
       era = current_era
+      if era.modern? && (hit = cached(method, params))
+        return hit
+      end
       # The timeout covers the whole multi round-trip flow.
       deadline = Time.instant + timeout
       current = params.dup
@@ -399,6 +459,7 @@ module MCP
           # 2026 vocabulary never leaks out of a legacy result.
           {"resultType", "ttlMs", "cacheScope"}.each { |k| result.delete(k) }
         end
+        remember(method, params, result) if era.modern?
         return result
       end
     end
@@ -547,7 +608,7 @@ module MCP
       id = next_id
       subscription = Subscription.new(id)
       on_message = ->(n : JSONRPC::Notification) do
-        @mutex.synchronize { @tool_cache.clear } if n.method == "notifications/tools/list_changed"
+        evict_for(n)
         if n.method == "notifications/subscriptions/acknowledged"
           subscription.acknowledge(n.params!["notifications"]?.try(&.as_h?) || {} of String => JSON::Any)
         else
@@ -752,8 +813,7 @@ module MCP
           end
         end
       end
-      # A changed tool list invalidates the cached tool schemas.
-      @mutex.synchronize { @tool_cache.clear } if notification.method == "notifications/tools/list_changed"
+      evict_for(notification)
       route = nil
       if notification.method == "notifications/progress" && (token = params["progressToken"]?)
         route = @mutex.synchronize { @routes["progress:#{token.raw}"]? }

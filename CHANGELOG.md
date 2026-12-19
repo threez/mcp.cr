@@ -55,6 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Client result cache honouring `ttlMs` (capped at 24h), evicted by list
+  change and `resources/updated` notifications.
 - URL elicitation required (`-32042`, 2025-11-25): `Context#url_elicitation`,
   `Server#complete_url_elicitation` with `notifications/elicitation/complete`,
   and automatic completion-and-retry in the client (MRTR in the modern era).

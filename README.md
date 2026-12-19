@@ -234,7 +234,9 @@ registered handlers. It validates `structuredContent` against cached output
 schemas, retries once after a header mismatch, re-initializes expired legacy
 sessions, resumes dropped legacy SSE streams with `Last-Event-ID` and
 reconnects the legacy GET stream. A request timeout is a total deadline
-(keep-alives and progress do not extend it). Over HTTP it mirrors `x-mcp-header` parameters and
+(keep-alives and progress do not extend it). Results the server marks cacheable
+(`ttlMs`) are reused while fresh (capped by `max_cache_ttl`, off with
+`cache = false`) and evicted by the matching change notifications. Over HTTP it mirrors `x-mcp-header` parameters and
 drops tools whose header annotations are invalid. For tests,
 `MCP::Client.memory(server)` connects to a server in the same process.
 
