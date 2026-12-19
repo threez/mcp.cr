@@ -28,6 +28,7 @@ conformance: .venv/bin/python
 # (client credentials, DPoP, enterprise, workload identity) are out of scope.
 CONFORMANCE ?= npx -y @modelcontextprotocol/conformance@0.2.0
 conformance-suite:
+	mkdir -p bin
 	crystal build examples/conformance_server.cr -o bin/conformance_server
 	crystal build examples/conformance_client.cr -o bin/conformance_client
 	bin/conformance_server --port 3917 & PID=$$!; sleep 1; \

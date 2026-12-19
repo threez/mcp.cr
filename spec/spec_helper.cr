@@ -1,6 +1,9 @@
 require "spec"
 require "../src/mcp"
 
+# Specs build helper binaries into bin/ (ignored by git).
+Dir.mkdir_p("#{__DIR__}/../bin")
+
 MODERN = MCP::Protocol::LATEST
 LEGACY = MCP::Protocol::LATEST_LEGACY
 
