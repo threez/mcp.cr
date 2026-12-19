@@ -204,6 +204,33 @@ module MCP
       request_inputs(&.elicit_url(key, message, url)).elicit(key)
     end
 
+    # Requires an out-of-band URL interaction (OAuth, payment, ...) before
+    # the request can proceed. *id* identifies the interaction and must be
+    # the same when the request is retried.
+    #
+    # * 2026-07-28: asked through MRTR (`elicit_url`); returns the answer.
+    # * 2025-11-25: raises `-32042` (URL elicitation required) until your
+    #   application calls `Server#complete_url_elicitation(id)`; then
+    #   returns an accepting result. The client retries after
+    #   `notifications/elicitation/complete`.
+    # * Older revisions have no URL elicitation: raises -32602.
+    def url_elicitation(id : String, message : String, url : String) : Protocol::ElicitResult
+      return elicit_url(id, message, url) if modern?
+      unless Protocol.at_least?(protocol_version, "2025-11-25") &&
+             client_capabilities["elicitation"]?.try(&.as_h?).try(&.has_key?("url"))
+        raise MCP::Error.invalid_params("Client does not support URL elicitation")
+      end
+      return Protocol::ElicitResult.accept if server.url_elicitation_completed?(id)
+      server.track_url_elicitation(id, session)
+      data = JSON::Any.new({"elicitations" => JSON::Any.new([JSON::Any.new({
+        "mode"          => JSON::Any.new("url"),
+        "message"       => JSON::Any.new(message),
+        "url"           => JSON::Any.new(url),
+        "elicitationId" => JSON::Any.new(id),
+      })])})
+      raise MCP::Error.new(ErrorCode::URL_ELICITATION_REQUIRED, "URL elicitation required", data)
+    end
+
     # Asks the client's LLM to complete *prompt*. See `InputBatch#sample`.
     def sample(key : Symbol | String, prompt : String, *, max_tokens : Int32, system_prompt : String? = nil,
                temperature : Float64? = nil) : SamplingResult

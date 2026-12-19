@@ -29,7 +29,7 @@ module MCP
     def elicit(key : Symbol | String, message : String, schema : Schema | JSON::Any) : self
       requested = schema.is_a?(Schema) ? schema.to_any : schema
       Schema.check_elicitation!(requested)
-      require_capability!("elicitation", {"elicitation" => {} of String => JSON::Any}) do |caps|
+      require_capability!("elicitation", JSON.parse(%({"elicitation":{}}))) do |caps|
         e = caps["elicitation"]?.try(&.as_h?)
         # An empty object means form mode; `form` explicitly too.
         !e.nil? && (e.empty? || e.has_key?("form") || !e.has_key?("url"))
@@ -49,7 +49,7 @@ module MCP
     # Asks the user to visit *url* (out-of-band interaction such as OAuth or
     # payments). The response only tells whether the user agreed.
     def elicit_url(key : Symbol | String, message : String, url : String) : self
-      require_capability!("elicitation", {"elicitation" => {"url" => {} of String => JSON::Any}}) do |caps|
+      require_capability!("elicitation", JSON.parse(%({"elicitation":{"url":{}}}))) do |caps|
         !caps["elicitation"]?.try(&.as_h?).try(&.["url"]?).nil?
       end
       params = {"mode" => JSON::Any.new("url"), "message" => JSON::Any.new(message), "url" => JSON::Any.new(url)}
@@ -76,7 +76,7 @@ module MCP
                system_prompt : String? = nil, temperature : Float64? = nil,
                stop_sequences : Array(String)? = nil, model_preferences : JSON::Any? = nil,
                include_context : String? = nil, metadata : JSON::Any? = nil) : self
-      require_capability!("sampling", {"sampling" => {} of String => JSON::Any}) do |caps|
+      require_capability!("sampling", JSON.parse(%({"sampling":{}}))) do |caps|
         !caps["sampling"]?.nil?
       end
       params = {"messages" => JSON::Any.new(messages), "maxTokens" => JSON::Any.new(max_tokens.to_i64)}
@@ -91,7 +91,7 @@ module MCP
 
     # Asks the client for its filesystem roots.
     def roots(key : Symbol | String) : self
-      require_capability!("roots", {"roots" => {} of String => JSON::Any}) do |caps|
+      require_capability!("roots", JSON.parse(%({"roots":{}}))) do |caps|
         !caps["roots"]?.nil?
       end
       add(key, "roots/list", {} of String => JSON::Any)
@@ -131,11 +131,11 @@ module MCP
       self
     end
 
-    private def require_capability!(name : String, required : Hash(String, Hash(String, JSON::Any)), & : Hash(String, JSON::Any) -> Bool) : Nil
+    private def require_capability!(name : String, required : JSON::Any, & : Hash(String, JSON::Any) -> Bool) : Nil
       caps = @capabilities.as_h? || {} of String => JSON::Any
       return if yield caps
       if @era.modern?
-        data = JSON.parse({"requiredCapabilities" => required}.to_json)
+        data = JSON::Any.new({"requiredCapabilities" => required})
         raise MCP::Error.new(ErrorCode::MISSING_REQUIRED_CLIENT_CAPABILITY,
           "Missing required client capability: #{name}", data, 400)
       else

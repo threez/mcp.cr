@@ -76,6 +76,9 @@ module MCP
     property extra_capabilities = {} of String => JSON::Any
 
     getter pending = PendingRequests.new
+    # How long pending or completed URL elicitations (2025-11-25) are kept.
+    property url_elicitation_ttl : Time::Span = 1.hour
+    @url_elicitations = {} of String => {Session?, Bool, Time}
     getter subscriptions = Subscriptions.new
     getter sessions : SessionStore
 
@@ -250,6 +253,40 @@ module MCP
       each_legacy_session do |session|
         session.notify(message) if session.subscriptions.includes?(uri)
       end
+    end
+
+    # Marks the URL elicitation *id* as done (call it from your callback, e.g.
+    # an OAuth redirect handler) and sends `notifications/elicitation/complete`
+    # to the legacy session that is waiting for it.
+    def complete_url_elicitation(id : String) : Nil
+      session = @mutex.synchronize do
+        entry = @url_elicitations[id]?
+        @url_elicitations[id] = {entry.try(&.[0]), true, Time.utc}
+        entry.try(&.[0])
+      end
+      session.try &.notify(JSONRPC.notification("notifications/elicitation/complete",
+        {"elicitationId" => JSON::Any.new(id)}))
+    end
+
+    # :nodoc:
+    def url_elicitation_completed?(id : String) : Bool
+      @mutex.synchronize do
+        sweep_url_elicitations
+        @url_elicitations[id]?.try(&.[1]) || false
+      end
+    end
+
+    # :nodoc:
+    def track_url_elicitation(id : String, session : Session?) : Nil
+      @mutex.synchronize do
+        sweep_url_elicitations
+        @url_elicitations[id] = {session, false, Time.utc} unless @url_elicitations[id]?.try(&.[1])
+      end
+    end
+
+    private def sweep_url_elicitations : Nil
+      now = Time.utc
+      @url_elicitations.reject! { |_, (_, _, at)| now - at > url_elicitation_ttl }
     end
 
     # Ends every `subscriptions/listen` stream gracefully (for shutdown).

@@ -16,6 +16,9 @@ module MCP
     MISSING_REQUIRED_CLIENT_CAPABILITY = -32021
     # 2026-07-28: the requested protocol version is not supported.
     UNSUPPORTED_PROTOCOL_VERSION = -32022
+    # 2025-11-25 only: the request needs a URL elicitation to complete
+    # first. Must not be emitted in the modern era.
+    URL_ELICITATION_REQUIRED = -32042
   end
 
   # Raise an `MCP::Error` anywhere in a handler to answer the request with a

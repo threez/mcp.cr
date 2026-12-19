@@ -122,6 +122,8 @@ module MCP
     @tool_cache = {} of String => Protocol::Tool
     @next_id = Atomic(Int64).new(0)
     @routes = {} of String => (JSONRPC::Notification ->)
+    @elicitation_waiters = {} of String => Channel(Nil)
+    @completed_elicitations = Set(String).new
     @mutex = Mutex.new
     @connect_mutex = Mutex.new
 
@@ -320,6 +322,7 @@ module MCP
                 cancel : Channel(Nil)? = nil, on_notification : (JSONRPC::Notification ->)? = nil) : Hash(String, JSON::Any)
       connect
       reinitialized = false
+      url_rounds = 0
       loop do
         return request_once(method, params, progress, timeout, cancel, on_notification)
       rescue ex : SessionExpired
@@ -327,6 +330,40 @@ module MCP
         raise ex if reinitialized
         reinitialized = true
         reconnect_legacy
+      rescue ex : MCP::Error
+        # 2025-11-25: complete the URL elicitations, then retry.
+        raise ex unless ex.code == ErrorCode::URL_ELICITATION_REQUIRED && current_era.legacy?
+        url_rounds += 1
+        raise ex if url_rounds > max_input_rounds
+        complete_url_elicitations(ex, timeout)
+      end
+    end
+
+    # Shows each required URL elicitation to the user (`on_elicit`) and waits
+    # for `notifications/elicitation/complete` for all of them.
+    private def complete_url_elicitations(error : MCP::Error, timeout : Time::Span) : Nil
+      handler = @elicit_handler || raise error
+      list = error.data.try(&.["elicitations"]?).try(&.as_a?) || raise error
+      ids = [] of String
+      list.each do |item|
+        params = item.as_h? || raise error
+        id = params["elicitationId"]?.try(&.as_s?) || raise error
+        answer = handler.call(params)
+        raise error unless answer.accepted?
+        ids << id
+      end
+      deadline = Time.instant + timeout
+      ids.each do |id|
+        channel = @mutex.synchronize do
+          @completed_elicitations.delete(id) ? nil : (@elicitation_waiters[id] ||= Channel(Nil).new)
+        end
+        next unless channel
+        select
+        when channel.receive?
+        when timeout({deadline - Time.instant, Time::Span.zero}.max)
+          @mutex.synchronize { @elicitation_waiters.delete(id) }
+          raise TimeoutError.new("URL elicitation #{id} was not completed in time")
+        end
       end
     end
 
@@ -706,6 +743,15 @@ module MCP
 
     private def route_notification(notification : JSONRPC::Notification) : Nil
       params = notification.params!
+      if notification.method == "notifications/elicitation/complete" && (id = params["elicitationId"]?.try(&.as_s?))
+        @mutex.synchronize do
+          if waiter = @elicitation_waiters.delete(id)
+            waiter.close
+          else
+            @completed_elicitations << id
+          end
+        end
+      end
       # A changed tool list invalidates the cached tool schemas.
       @mutex.synchronize { @tool_cache.clear } if notification.method == "notifications/tools/list_changed"
       route = nil

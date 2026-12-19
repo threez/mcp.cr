@@ -55,6 +55,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- URL elicitation required (`-32042`, 2025-11-25): `Context#url_elicitation`,
+  `Server#complete_url_elicitation` with `notifications/elicitation/complete`,
+  and automatic completion-and-retry in the client (MRTR in the modern era).
 - The stdio client terminates processes the server started (recorded with
   `pgrep -P` before shutdown) when closing.
 - Server-side SSE resumability for legacy sessions: event ids, priming

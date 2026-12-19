@@ -183,6 +183,12 @@ How this works depends on the protocol era:
 - **Legacy** eras send a real JSON-RPC request to the client and wait for
   the answer.
 
+For out-of-band interactions (OAuth, payment) use
+`ctx.url_elicitation(id, message, url)`: modern clients get it through MRTR,
+2025-11-25 clients get error `-32042` until your app calls
+`server.complete_url_elicitation(id)`, which also sends
+`notifications/elicitation/complete`. The client handles both and retries.
+
 If the client did not declare the capability, the request fails with
 `-32021` (modern) or `-32602` (legacy).
 
@@ -253,9 +259,7 @@ claude mcp add mcp-cr-demo -- $PWD/bin/demo-stdio
 ```
 
 Not implemented: the tasks and skills extensions, the deprecated 2024-11-05
-HTTP+SSE transport,
-URL-elicitation-required errors (`-32042`, 2025-11-25) and OAuth
-authorization (put your own auth in front).
+HTTP+SSE transport and OAuth authorization (put your own auth in front).
 
 ## Contributors
 
