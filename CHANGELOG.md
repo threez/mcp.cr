@@ -55,6 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Client `elicitation.form.applyDefaults`: `on_elicit(apply_defaults: true)`
+  fills omitted form fields with schema defaults.
 - Sampling with tools: `tools`/`tool_choice` on sampling requests, gated by
   the `sampling.tools` capability (`Client#on_sample(tools: true)`), with
   tool_use/tool_result message validation and `SamplingResult#tool_uses`.

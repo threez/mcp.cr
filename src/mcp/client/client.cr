@@ -129,6 +129,7 @@ module MCP
     @results = {} of String => {Time::Instant, Hash(String, JSON::Any)}
     @elicitation_waiters = {} of String => Channel(Nil)
     @sampling_tools = false
+    @apply_defaults = false
     @completed_elicitations = Set(String).new
     @mutex = Mutex.new
     @connect_mutex = Mutex.new
@@ -162,8 +163,13 @@ module MCP
     # Answers elicitation requests. The block receives the request params
     # (`message`, `mode`, `requestedSchema` or `url`). Declares the
     # `elicitation` capability (form and url).
-    def on_elicit(&block : Hash(String, JSON::Any) -> Protocol::ElicitResult) : Nil
+    #
+    # With *apply_defaults* the client declares
+    # `elicitation.form.applyDefaults` and fills fields the handler left out
+    # of an accepted form with the `default` values of the requested schema.
+    def on_elicit(*, apply_defaults : Bool = false, &block : Hash(String, JSON::Any) -> Protocol::ElicitResult) : Nil
       @elicit_handler = block
+      @apply_defaults = apply_defaults
     end
 
     # Answers sampling requests with a `CreateMessageResult`. Declares the
@@ -193,7 +199,8 @@ module MCP
       caps = {} of String => JSON::Any
       empty = JSON::Any.new({} of String => JSON::Any)
       if @elicit_handler
-        caps["elicitation"] = JSON::Any.new({"form" => empty, "url" => empty})
+        form = @apply_defaults ? JSON::Any.new({"applyDefaults" => JSON::Any.new(true)}) : empty
+        caps["elicitation"] = JSON::Any.new({"form" => form, "url" => empty})
       end
       if @sample_handler
         caps["sampling"] = @sampling_tools ? JSON::Any.new({"tools" => empty}) : empty
@@ -747,7 +754,9 @@ module MCP
       case method
       when "elicitation/create"
         handler = @elicit_handler || raise ClientError.new("server requested elicitation but no on_elicit handler is set")
-        JSON.parse(handler.call(params).to_json)
+        result = handler.call(params)
+        result = Client.apply_defaults(result, params["requestedSchema"]?) if @apply_defaults
+        JSON.parse(result.to_json)
       when "sampling/createMessage"
         handler = @sample_handler || raise ClientError.new("server requested sampling but no on_sample handler is set")
         if (params.has_key?("tools") || params.has_key?("toolChoice")) && !@sampling_tools
@@ -846,6 +855,20 @@ module MCP
 
     private def next_id : Int64
       @next_id.add(1) + 1
+    end
+
+    # Fills fields missing from an accepted form with the schema defaults.
+    def self.apply_defaults(result : Protocol::ElicitResult, schema : JSON::Any?) : Protocol::ElicitResult
+      return result unless result.accepted?
+      properties = schema.try(&.["properties"]?).try(&.as_h?) || return result
+      content = result.content.try(&.dup) || {} of String => JSON::Any
+      properties.each do |name, property|
+        next if content.has_key?(name)
+        if default = property.as_h?.try(&.["default"]?)
+          content[name] = default
+        end
+      end
+      Protocol::ElicitResult.accept(content)
     end
 
     # :nodoc:

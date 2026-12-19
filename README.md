@@ -172,6 +172,8 @@ Sampling can offer tools to the client's LLM (`b.sample(:k, messages,
 max_tokens: 200, tools: [tool])`); `answers.sample(:k).tool_uses` lists the
 calls to run, and the conversation continues with `tool_result` messages.
 The client must declare it with `client.on_sample(tools: true) { ... }`.
+`client.on_elicit(apply_defaults: true) { ... }` fills fields the user left
+empty with the schema defaults (`elicitation.form.applyDefaults`).
 
 How this works depends on the protocol era:
 

@@ -35,6 +35,12 @@ client.on_sample do |_params|
 end
 client.on_roots { [MCP::Protocol::Root.new("file:///tmp/conformance", "conformance")] }
 
+if scenario == "elicitation-sep1034-client-defaults"
+  # Answer with an empty form; the client fills in the schema defaults. Set
+  # before connecting so `initialize` declares the capability.
+  client.on_elicit(apply_defaults: true) { |_p| MCP::Protocol::ElicitResult.accept }
+end
+
 def args_of(any : JSON::Any?) : Hash(String, JSON::Any)
   any.try(&.as_h?) || {} of String => JSON::Any
 end
@@ -69,6 +75,8 @@ begin
     if tool = client.list_tools.find(&.name.==("json_schema_2020_12_tool"))
       client.call_tool("json_schema_echo", {"schema" => tool.input_schema})
     end
+  when "elicitation-sep1034-client-defaults"
+    client.call_tool("test_client_elicitation_defaults")
   when "sse-retry"
     client.call_tool("test_reconnection")
   else
