@@ -54,10 +54,16 @@ module MCP
     # * *stream_long_requests*: switch requests running longer than
     #   `Server#keepalive_interval` to SSE and send keep-alives, which also
     #   detects disconnected (modern) clients and cancels their requests.
+    # * *resumable*: give SSE events of legacy sessions ids and keep them in
+    #   *event_store*, so clients can resume dropped streams with
+    #   `Last-Event-ID`; 2025-11-25 sessions also get a priming event with
+    #   the *retry_interval* hint.
     def initialize(@server : Server, *, @path : String? = nil, @allowed_hosts : Array(String) = LOCAL_HOSTS,
                    @allowed_origins : Array(String)? = nil, @principal : (HTTP::Request -> String?)? = nil,
                    @sessions : Bool = true, @max_body_size : Int32 = 4 * 1024 * 1024,
-                   @stream_long_requests : Bool = true)
+                   @stream_long_requests : Bool = true, @resumable : Bool = true,
+                   @event_store : Server::EventStore = Server::EventStore.new,
+                   @retry_interval : Time::Span = 1.second)
       @inflight = {} of String => {String?, Server::CancelToken}
       @mutex = Mutex.new
     end
@@ -176,7 +182,12 @@ module MCP
         end
       end
 
-      outbound = Server::HTTPOutbound.new(context.response)
+      outbound = if @resumable && session && (sid = session.id)
+                   priming = Protocol.at_least?(session.protocol_version, "2025-11-25")
+                   Server::HTTPOutbound.new(context.response, @event_store, sid, priming, @retry_interval)
+                 else
+                   Server::HTTPOutbound.new(context.response)
+                 end
       token = Server::CancelToken.new
       key = inflight_key(session, request, message.id)
       @mutex.synchronize { @inflight[key] = {session.try(&.id), token} }
@@ -330,6 +341,9 @@ module MCP
       unless accepts?(request.headers["Accept"]?, "text/event-stream")
         return error(context, 406, MCP::Error.invalid_request("Accept must list text/event-stream"))
       end
+      if @resumable && (last = request.headers["Last-Event-ID"]?) && (found = @event_store.resolve(last, session_id))
+        return replay(context, *found)
+      end
 
       outbound = Server::HTTPOutbound.new(context.response)
       outbound.start_stream
@@ -363,12 +377,36 @@ module MCP
       end
       return unless session
       server.sessions.delete(session_id)
+      @event_store.drop_session(session_id)
       if (stream = session.stream).is_a?(Server::HTTPOutbound)
         stream.close
       end
       # Abort the session's running requests.
       @mutex.synchronize { @inflight.values.select { |(sid, _)| sid == session_id } }.each(&.[1].cancel)
       context.response.status_code = 200
+    end
+
+    # Replays a stored response stream after sequence *after* and follows it
+    # until it finishes.
+    private def replay(context : HTTP::Server::Context, stream : Server::EventStore::Stream, after : Int64) : Nil
+      outbound = Server::HTTPOutbound.new(context.response)
+      outbound.start_stream
+      loop do
+        events, waiter = @event_store.poll(stream, after)
+        events.each do |(id, message)|
+          outbound.replay(message, id)
+          after = id.rpartition('_')[2].to_i64
+        end
+        break unless waiter
+        select
+        when waiter.receive?
+        when timeout(server.keepalive_interval)
+          outbound.keepalive
+        end
+      end
+    rescue Server::Closed
+    ensure
+      outbound.try &.close
     end
 
     # ---------------------------------------------------------------------

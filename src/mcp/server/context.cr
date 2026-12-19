@@ -122,6 +122,14 @@ module MCP
       end
     {% end %}
 
+    # SSE polling (legacy HTTP sessions): ends the live response stream now;
+    # the handler keeps running and everything it sends, including the
+    # result, is stored for the client to fetch with `Last-Event-ID`.
+    # Returns false (and does nothing) when the stream is not resumable.
+    def close_stream : Bool
+      @outbound.as?(Server::HTTPOutbound).try(&.detach) || false
+    end
+
     # Sends a notification related to this request. Silently dropped once
     # the request was cancelled.
     def notify(method : String, params : Hash(String, JSON::Any)? = nil) : Nil

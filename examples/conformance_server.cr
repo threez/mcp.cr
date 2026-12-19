@@ -170,6 +170,15 @@ server = MCP::Server.build(name: "mcp-cr-conformance", version: MCP::VERSION) do
     end
   end
 
+  tool "test_reconnection" do
+    description "Closes its SSE stream after the priming event (SSE polling); the result arrives on resume"
+    call do |_a, ctx|
+      ctx.close_stream
+      sleep 100.milliseconds
+      "Reconnection test completed"
+    end
+  end
+
   # --- modern-era diagnostic tools ---------------------------------------
   tool "test_missing_capability" do
     description "Requires the sampling capability"

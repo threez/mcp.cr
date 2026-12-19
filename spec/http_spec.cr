@@ -299,6 +299,7 @@ describe MCP::HTTPHandler do
         client.post("/mcp", headers: legacy_headers(sid), body: legacy_request(2, "tools/call", {"name" => json("confirm")})) do |res|
           res.content_type.should eq "text/event-stream"
           MCP::Client::SSEParser.each(res.body_io) do |ev|
+            next if ev.data.empty?
             msg = JSON.parse(ev.data)
             if msg["method"]? == "elicitation/create"
               answer = {jsonrpc: "2.0", id: msg["id"], result: {action: "accept", content: {ok: true}}}.to_json

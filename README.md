@@ -143,6 +143,7 @@ use MCP::HTTPHandler.new(server, path: "/mcp")
 | `sessions` | `true` | legacy `initialize` creates `Mcp-Session-Id` sessions |
 | `stream_long_requests` | `true` | switch slow requests to SSE with keep-alives (also detects disconnects and cancels) |
 | `max_body_size` | 4 MiB | larger bodies get `413` |
+| `resumable` | `true` | legacy session streams get event ids (2025-11-25: plus a priming event) and are kept in `event_store` for `Last-Event-ID` replay; `ctx.close_stream` ends a stream early (SSE polling) |
 
 Requests with a foreign `Host` or `Origin`, or a repeated routing header, get
 `403`/`400`. For legacy (2025) clients a dropped connection does not cancel
@@ -252,7 +253,7 @@ claude mcp add mcp-cr-demo -- $PWD/bin/demo-stdio
 ```
 
 Not implemented: the tasks and skills extensions, the deprecated 2024-11-05
-HTTP+SSE transport, server-side SSE resumability (the client does resume),
+HTTP+SSE transport,
 URL-elicitation-required errors (`-32042`, 2025-11-25) and OAuth
 authorization (put your own auth in front).
 
