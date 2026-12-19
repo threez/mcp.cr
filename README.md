@@ -168,6 +168,11 @@ answers.sample(:summary).text
 answers.roots(:roots)
 ```
 
+Sampling can offer tools to the client's LLM (`b.sample(:k, messages,
+max_tokens: 200, tools: [tool])`); `answers.sample(:k).tool_uses` lists the
+calls to run, and the conversation continues with `tool_result` messages.
+The client must declare it with `client.on_sample(tools: true) { ... }`.
+
 How this works depends on the protocol era:
 
 - **Modern (2026-07-28)** uses multi round-trip requests. If an answer is

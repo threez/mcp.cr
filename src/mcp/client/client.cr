@@ -128,6 +128,7 @@ module MCP
     @routes = {} of String => (JSONRPC::Notification ->)
     @results = {} of String => {Time::Instant, Hash(String, JSON::Any)}
     @elicitation_waiters = {} of String => Channel(Nil)
+    @sampling_tools = false
     @completed_elicitations = Set(String).new
     @mutex = Mutex.new
     @connect_mutex = Mutex.new
@@ -167,8 +168,13 @@ module MCP
 
     # Answers sampling requests with a `CreateMessageResult`. Declares the
     # `sampling` capability.
-    def on_sample(&block : Hash(String, JSON::Any) -> JSON::Any) : Nil
+    #
+    # With *tools* the client also declares `sampling.tools`: requests may
+    # then carry `tools`/`toolChoice`, and the handler may answer with
+    # `tool_use` content (stopReason `"toolUse"`).
+    def on_sample(*, tools : Bool = false, &block : Hash(String, JSON::Any) -> JSON::Any) : Nil
       @sample_handler = block
+      @sampling_tools = tools
     end
 
     # Provides the client's roots. Declares the `roots` capability.
@@ -189,7 +195,9 @@ module MCP
       if @elicit_handler
         caps["elicitation"] = JSON::Any.new({"form" => empty, "url" => empty})
       end
-      caps["sampling"] = empty if @sample_handler
+      if @sample_handler
+        caps["sampling"] = @sampling_tools ? JSON::Any.new({"tools" => empty}) : empty
+      end
       caps["roots"] = empty if @roots_handler
       caps
     end
@@ -742,6 +750,9 @@ module MCP
         JSON.parse(handler.call(params).to_json)
       when "sampling/createMessage"
         handler = @sample_handler || raise ClientError.new("server requested sampling but no on_sample handler is set")
+        if (params.has_key?("tools") || params.has_key?("toolChoice")) && !@sampling_tools
+          raise ClientError.new("server requested sampling with tools, which this client did not declare")
+        end
         handler.call(params)
       when "roots/list"
         handler = @roots_handler || raise ClientError.new("server requested roots but no on_roots handler is set")

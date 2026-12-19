@@ -233,9 +233,10 @@ module MCP
 
     # Asks the client's LLM to complete *prompt*. See `InputBatch#sample`.
     def sample(key : Symbol | String, prompt : String, *, max_tokens : Int32, system_prompt : String? = nil,
-               temperature : Float64? = nil) : SamplingResult
+               temperature : Float64? = nil, tools : Array(Protocol::Tool)? = nil,
+               tool_choice : String? = nil) : SamplingResult
       request_inputs(&.sample(key, prompt, max_tokens: max_tokens, system_prompt: system_prompt,
-        temperature: temperature)).sample(key)
+        temperature: temperature, tools: tools, tool_choice: tool_choice)).sample(key)
     end
 
     # Asks the client for its roots.

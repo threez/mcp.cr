@@ -55,6 +55,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Sampling with tools: `tools`/`tool_choice` on sampling requests, gated by
+  the `sampling.tools` capability (`Client#on_sample(tools: true)`), with
+  tool_use/tool_result message validation and `SamplingResult#tool_uses`.
 - Client result cache honouring `ttlMs` (capped at 24h), evicted by list
   change and `resources/updated` notifications.
 - URL elicitation required (`-32042`, 2025-11-25): `Context#url_elicitation`,

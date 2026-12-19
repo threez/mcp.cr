@@ -61,24 +61,42 @@ module MCP
     # Asks the client's LLM for a completion of a single user *prompt*.
     def sample(key : Symbol | String, prompt : String, *, max_tokens : Int32, system_prompt : String? = nil,
                temperature : Float64? = nil, stop_sequences : Array(String)? = nil,
-               model_preferences : JSON::Any? = nil) : self
+               model_preferences : JSON::Any? = nil, tools : Array(Protocol::Tool)? = nil,
+               tool_choice : String? = nil) : self
       message = JSON::Any.new({
         "role"    => JSON::Any.new("user"),
         "content" => JSON::Any.new({"type" => JSON::Any.new("text"), "text" => JSON::Any.new(prompt)}),
       })
       sample(key, [message], max_tokens: max_tokens, system_prompt: system_prompt, temperature: temperature,
-        stop_sequences: stop_sequences, model_preferences: model_preferences)
+        stop_sequences: stop_sequences, model_preferences: model_preferences, tools: tools, tool_choice: tool_choice)
     end
 
     # Asks the client's LLM for a completion of *messages*
     # (`SamplingMessage` objects).
+    #
+    # With *tools* the LLM may answer with `tool_use` blocks (see
+    # `SamplingResult#tool_uses`); run them and continue the conversation
+    # with a user message of `tool_result` blocks. This needs the client
+    # capability `sampling.tools`. *tool_choice* is `"auto"`, `"required"`
+    # or `"none"`.
     def sample(key : Symbol | String, messages : Array(JSON::Any), *, max_tokens : Int32,
                system_prompt : String? = nil, temperature : Float64? = nil,
                stop_sequences : Array(String)? = nil, model_preferences : JSON::Any? = nil,
-               include_context : String? = nil, metadata : JSON::Any? = nil) : self
+               include_context : String? = nil, metadata : JSON::Any? = nil,
+               tools : Array(Protocol::Tool)? = nil, tool_choice : String? = nil) : self
       require_capability!("sampling", JSON.parse(%({"sampling":{}}))) do |caps|
         !caps["sampling"]?.nil?
       end
+      uses_tools = !tools.nil? || messages.any? { |m| InputBatch.blocks(m).any? { |b| {"tool_use", "tool_result"}.includes?(b["type"]?.try(&.as_s?)) } }
+      if uses_tools
+        require_capability!("sampling.tools", JSON.parse(%({"sampling":{"tools":{}}}))) do |caps|
+          !caps["sampling"]?.try(&.as_h?).try(&.["tools"]?).nil?
+        end
+      end
+      if tool_choice && !{"auto", "required", "none"}.includes?(tool_choice)
+        raise ArgumentError.new("tool_choice must be auto, required or none")
+      end
+      InputBatch.check_tool_messages!(messages)
       params = {"messages" => JSON::Any.new(messages), "maxTokens" => JSON::Any.new(max_tokens.to_i64)}
       params["systemPrompt"] = JSON::Any.new(system_prompt) if system_prompt
       params["temperature"] = JSON::Any.new(temperature) if temperature
@@ -86,7 +104,38 @@ module MCP
       params["modelPreferences"] = model_preferences if model_preferences
       params["includeContext"] = JSON::Any.new(include_context) if include_context
       params["metadata"] = metadata if metadata
+      params["tools"] = JSON.parse(tools.to_json) if tools
+      params["toolChoice"] = JSON::Any.new({"mode" => JSON::Any.new(tool_choice)}) if tool_choice
       add(key, "sampling/createMessage", params)
+    end
+
+    # The content blocks of a sampling message (single block or array).
+    def self.blocks(message : JSON::Any) : Array(JSON::Any)
+      content = message["content"]? || return [] of JSON::Any
+      content.as_a? || [content]
+    end
+
+    # Enforces the sampling tool rules: a user message with `tool_result`
+    # blocks contains nothing else, and every `tool_use` of an assistant
+    # message is answered by a `tool_result` in the following user message.
+    def self.check_tool_messages!(messages : Array(JSON::Any)) : Nil
+      messages.each_with_index do |message, i|
+        blocks = InputBatch.blocks(message)
+        types = blocks.map { |b| b["type"]?.try(&.as_s?) }
+        if types.includes?("tool_result") && types.any? { |t| t != "tool_result" }
+          raise ArgumentError.new("message #{i}: tool_result blocks must not be mixed with other content")
+        end
+        uses = blocks.select { |b| b["type"]?.try(&.as_s?) == "tool_use" }.compact_map(&.["id"]?.try(&.as_s?))
+        next if uses.empty?
+        following = messages[i + 1]?
+        next if following.nil? # the conversation may end with the request to run tools
+        answered = InputBatch.blocks(following).select { |b| b["type"]?.try(&.as_s?) == "tool_result" }
+          .compact_map(&.["toolUseId"]?.try(&.as_s?))
+        missing = uses - answered
+        unless missing.empty?
+          raise ArgumentError.new("message #{i + 1} must answer tool_use #{missing.join(", ")} with tool_result")
+        end
+      end
     end
 
     # Asks the client for its filesystem roots.
@@ -192,6 +241,13 @@ module MCP
 
     def stop_reason : String?
       raw["stopReason"]?.try &.as_s?
+    end
+
+    # The `tool_use` blocks the LLM asked to run (`id`, `name`, `input`).
+    def tool_uses : Array(JSON::Any)
+      content = raw["content"]
+      blocks = content.as_a? || [content]
+      blocks.select { |b| b["type"]?.try(&.as_s?) == "tool_use" }
     end
 
     # The concatenated text of all text content blocks.
