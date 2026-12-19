@@ -240,3 +240,15 @@ def sse_messages(body : String) : Array(JSON::Any)
   MCP::Client::SSEParser.each(IO::Memory.new(body)) { |ev| msgs << JSON.parse(ev.data) unless ev.data.empty? }
   msgs
 end
+
+# An HTTP::Handler from a block.
+class ProcHandler
+  include HTTP::Handler
+
+  def initialize(&@block : HTTP::Server::Context -> Nil)
+  end
+
+  def call(context)
+    @block.call(context)
+  end
+end

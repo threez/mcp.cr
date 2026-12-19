@@ -42,8 +42,11 @@ module MCP
       getter status : Int32
       # A legacy HTTP session created by `initialize`.
       getter session : Session?
+      # A `WWW-Authenticate` challenge to send (HTTP).
+      getter www_authenticate : String?
 
-      def initialize(@body : String?, @status : Int32 = 200, @session : Session? = nil)
+      def initialize(@body : String?, @status : Int32 = 200, @session : Session? = nil,
+                     @www_authenticate : String? = nil)
       end
 
       def self.none : Reply
@@ -353,7 +356,7 @@ module MCP
       Reply.new(JSONRPC.result(request.id, finish(result, ctx)))
     rescue ex : MCP::Error
       return Reply.none if peer.cancel.cancelled?
-      Reply.new(JSONRPC.error(request.id, ex), ex.http_status || 200)
+      Reply.new(JSONRPC.error(request.id, ex), ex.http_status || 200, nil, ex.www_authenticate)
     rescue Cancelled
       Reply.none
     rescue ex

@@ -204,6 +204,9 @@ module MCP
         if (created = reply.session) && (id = created.id)
           context.response.headers["Mcp-Session-Id"] = id
         end
+        if (challenge = reply.www_authenticate) && !outbound.streaming?
+          context.response.headers["WWW-Authenticate"] = challenge
+        end
         outbound.finish(body, reply.status)
       else
         outbound.close

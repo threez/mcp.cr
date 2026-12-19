@@ -122,6 +122,22 @@ module MCP
       end
     {% end %}
 
+    # The OAuth access token `OAuth::ResourceServer` verified for this
+    # request, if any.
+    def oauth : OAuth::TokenInfo?
+      OAuth.token_info(http_request)
+    end
+
+    # Fails the request with `403 insufficient_scope` (so the client can
+    # obtain a token with more scopes) unless the token has all *scopes*.
+    # Does nothing for requests without OAuth (stdio, unprotected HTTP).
+    def require_scopes!(*scopes : String) : Nil
+      info = oauth || return
+      missing = scopes.to_a - info.scopes
+      return if missing.empty?
+      raise OAuth::InsufficientScope.new((info.scopes + missing).uniq, http_request.try(&.headers[OAuth::METADATA_HEADER]?))
+    end
+
     # SSE polling (legacy HTTP sessions): ends the live response stream now;
     # the handler keeps running and everything it sends, including the
     # result, is stored for the client to fetch with `Last-Event-ID`.

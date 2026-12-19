@@ -36,6 +36,8 @@ module MCP
     # The id of the request the error belongs to, when it could be read
     # (set while parsing malformed requests).
     property request_id : RequestId? = nil
+    # A `WWW-Authenticate` challenge the HTTP transport sends with the error.
+    property www_authenticate : String? = nil
 
     def initialize(@code : Int32, message : String, @data : JSON::Any? = nil, @http_status : Int32? = nil)
       super(message)
