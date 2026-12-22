@@ -121,7 +121,7 @@ module MCP
     def self.check_tool_messages!(messages : Array(JSON::Any)) : Nil
       messages.each_with_index do |message, i|
         blocks = InputBatch.blocks(message)
-        types = blocks.map { |b| b["type"]?.try(&.as_s?) }
+        types = blocks.map(&.["type"]?.try(&.as_s?))
         if types.includes?("tool_result") && types.any? { |t| t != "tool_result" }
           raise ArgumentError.new("message #{i}: tool_result blocks must not be mixed with other content")
         end
