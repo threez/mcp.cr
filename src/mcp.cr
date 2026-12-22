@@ -33,7 +33,7 @@ require "wait_group"
 # server.run_stdio
 # ```
 module MCP
-  VERSION = "1.0.0"
+  VERSION = "1.0.1"
 
   Log = ::Log.for("mcp")
 end
