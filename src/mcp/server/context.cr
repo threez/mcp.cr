@@ -31,7 +31,7 @@ module MCP
     # The legacy session, if any.
     getter session : Server::Session?
     # Free-form state that survives multi round-trip retries (modern era;
-    # signed but not encrypted, so the client can read it).
+    # encrypted and signed, so the client can neither read nor change it).
     getter state = {} of String => JSON::Any
 
     # :nodoc:
