@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   headers of the finished response.
 - TLS failures and unreachable or malformed authorization servers raise
   `TransportError` like every other connection problem.
+- `UriTemplate#expand` encodes a space in a query as `%20`, which `match`
+  understands, and `{+a,b}` and `{#a,b}` match comma-separated values.
 
 ## [1.0.0] - 2026-12-19
 

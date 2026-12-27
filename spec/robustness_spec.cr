@@ -218,4 +218,18 @@ describe "robustness" do
       end
     end
   end
+
+  describe "URI templates" do
+    it "matches what it expanded" do
+      {
+        "x://s{?q}"     => {"q" => "a b+c"},
+        "x://s/{+a,b}"  => {"a" => "1/2", "b" => "3"},
+        "x://s{#a,b}"   => {"a" => "1", "b" => "2"},
+        "x://s/{a,b}/t" => {"a" => "1 1", "b" => "2"},
+      }.each do |template, vars|
+        t = MCP::UriTemplate.new(template)
+        t.match(t.expand(vars)).should eq vars
+      end
+    end
+  end
 end
