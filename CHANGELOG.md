@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-27
+
+### Fixed
+
+- Numbers beyond 32 or 64 bits no longer raise `OverflowError`. An error
+  response with a huge `code` ended the stdio server and client loops; a huge
+  integer argument mirrored into a header answered `500`.
+- Malformed `roots/list` and sampling answers are rejected instead of raising
+  in the handler, and a `null` argument for a property with a boolean schema
+  no longer fails the call.
+- `notifications/initialized` no longer counts as the handshake. A stdio
+  client that sent it right behind `initialize` got "Already initialized".
+- The client sends `MCP-Protocol-Version` with `notifications/initialized`.
+- **Security:** without a session and a principal, `notifications/cancelled`
+  over HTTP is ignored. Any client could cancel the requests of others by
+  guessing the request id.
+- **Security:** behind an `OAuth::ResourceServer`, an `HTTPHandler` without
+  `path:` answered requests to every other path (even `/mcp/`) without a token.
+  It now passes them on. Setups with `path:`, as in the README, were not affected.
+- `Subscription#close` stops delivery from legacy servers too.
+- A slow request that finished just as it was switched to SSE could change the
+  headers of the finished response.
+- TLS failures and unreachable or malformed authorization servers raise
+  `TransportError` like every other connection problem.
+- `UriTemplate#expand` encodes a space in a query as `%20`, which `match`
+  understands, and `{+a,b}` and `{#a,b}` match comma-separated values.
+
 ## [1.0.0] - 2026-12-19
 
 First release.
@@ -49,5 +76,6 @@ First release.
   `schema.json` of each revision, and fixtures that pass the official MCP
   conformance suite (servers and clients, including OAuth) in CI.
 
-[Unreleased]: https://github.com/threez/mcp.cr/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/threez/mcp.cr/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/threez/mcp.cr/compare/v1.0.0...v1.0.2
 [1.0.0]: https://github.com/threez/mcp.cr/releases/tag/v1.0.0

@@ -57,6 +57,20 @@ describe MCP::OAuth::ResourceServer do
     end
   end
 
+  it "does not let other paths reach an MCP handler without a path" do
+    auth = MCP::OAuth::ResourceServer.new("http://localhost/mcp", ["https://auth.example.com"],
+      verifier: ->(t : String) { tokens[t]? })
+    stack = [auth, MCP::HTTPHandler.new(demo_server, principal: MCP::OAuth.principal)] of HTTP::Handler
+    with_http_server(stack) do |url|
+      call(url, nil).status_code.should eq 401
+      call(url, "good").status_code.should eq 200
+      %w[/mcp/ /other].each do |path|
+        body = modern_request(1, "tools/call", {"name" => json("whoami")})
+        HTTP::Client.post(url + path, headers: mcp_headers("tools/call", "whoami"), body: body).status_code.should eq 404
+      end
+    end
+  end
+
   it "rejects invalid, expired and foreign-audience tokens" do
     with_http_server(protected_stack) do |url|
       %w[bogus expired foreign].each do |token|

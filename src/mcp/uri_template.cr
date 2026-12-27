@@ -40,11 +40,17 @@ module MCP
             end
           when "+"
             @reserved.concat(names)
-            names.each { |name| io << "(?<" << group(name) << ">.*?)" }
+            names.each_with_index do |name, i|
+              io << "," if i > 0
+              io << "(?<" << group(name) << ">.*?)"
+            end
           when "#"
             @reserved.concat(names)
             io << "#"
-            names.each { |name| io << "(?<" << group(name) << ">.*)" }
+            names.each_with_index do |name, i|
+              io << "," if i > 0
+              io << "(?<" << group(name) << ">.*)"
+            end
           when "/"
             names.each { |name| io << "/(?<" << group(name) << ">[^/?#]*)" }
           when "?", "&"
@@ -117,7 +123,7 @@ module MCP
         when "?", "&"
           present = names.select { |n| vars.has_key?(n) }
           next "" if present.empty?
-          (op == "?" ? "?" : "&") + present.map { |n| "#{n}=#{URI.encode_www_form(vars[n])}" }.join("&")
+          (op == "?" ? "?" : "&") + present.map { |n| "#{n}=#{URI.encode_www_form(vars[n], space_to_plus: false)}" }.join("&")
         else
           names.map { |n| URI.encode_path_segment(vars[n]? || "") }.join(",")
         end

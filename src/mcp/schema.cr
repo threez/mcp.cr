@@ -408,7 +408,7 @@ module MCP
     end
 
     private def self.fmt(value : Float64) : String
-      value == value.round ? value.to_i64.to_s : value.to_s
+      (MCP.integral?(value) || value).to_s
     end
 
     private def self.json_equal?(a : JSON::Any, b : JSON::Any) : Bool

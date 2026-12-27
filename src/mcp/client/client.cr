@@ -326,7 +326,7 @@ module MCP
       @server_info = result["serverInfo"]?
       @instructions = result["instructions"]?.try &.as_s?
       @era = Protocol::Era::Legacy
-      @transport.notify(JSONRPC::Notification.new("notifications/initialized"), legacy_headers("notifications/initialized"))
+      @transport.notify(JSONRPC::Notification.new("notifications/initialized"), HTTP::Headers{"MCP-Protocol-Version" => version})
       @transport.legacy_initialized(version)
     end
 
@@ -440,7 +440,7 @@ module MCP
     private def remember(method : String, params : Hash(String, JSON::Any), result : Hash(String, JSON::Any)) : Nil
       return unless cache? && CACHEABLE.includes?(method)
       return if params.has_key?("inputResponses") || params.has_key?("requestState")
-      ttl = result["ttlMs"]?.try { |t| t.as_i64? || t.as_f?.try(&.to_i64) } || return
+      ttl = result["ttlMs"]?.try { |t| t.as_i64? || t.as_f?.try(&.clamp(0.0, 1e15).to_i64) } || return
       return unless ttl > 0
       lifetime = {ttl.milliseconds, max_cache_ttl}.min
       @mutex.synchronize { @results[cache_key(method, params)] = {Time.instant + lifetime, result.dup} }
@@ -593,7 +593,7 @@ module MCP
       result = request("completion/complete", params)
       c = result["completion"]?.try(&.as_h?) || {} of String => JSON::Any
       values = c["values"]?.try(&.as_a?).try(&.compact_map(&.as_s?)) || [] of String
-      CompletionResult.new(values, c["total"]?.try(&.as_i64?).try(&.to_i32), c["hasMore"]?.try(&.as_bool?))
+      CompletionResult.new(values, c["total"]?.try(&.as_i64?).try(&.clamp(0, Int32::MAX).to_i32), c["hasMore"]?.try(&.as_bool?))
     end
 
     # Sets the server log level (legacy servers; modern servers take the
@@ -614,7 +614,7 @@ module MCP
         subscription = Subscription.new(nil)
         previous = @notification_handler
         @notification_handler = ->(n : JSONRPC::Notification) do
-          handler.call(n)
+          handler.call(n) unless subscription.cancel_channel.closed?
           previous.try &.call(n)
         end
         subscription.acknowledge({} of String => JSON::Any)

@@ -73,6 +73,11 @@ module MCP
       if (path = @path) && request.path != path
         return call_next(context)
       end
+      # Without a path of its own, the handler must not answer on paths that a
+      # `OAuth::ResourceServer` in front let through without a token.
+      if @path.nil? && request.headers.has_key?(OAuth::UNPROTECTED_HEADER)
+        return call_next(context)
+      end
       if duplicated = SINGLE_HEADERS.find { |h| request.headers.get?(h).try(&.size.> 1) }
         return error(context, 400, MCP::Error.invalid_request("Repeated #{duplicated} header"))
       end
@@ -147,7 +152,11 @@ module MCP
         return error(context, status, err)
       end
       if id = Server.cancelled_id(message)
-        @mutex.synchronize { @inflight[inflight_key(session, request, id)]? }.try &.[1].cancel
+        # Request ids are only unique per client: without a session or a
+        # principal the request could belong to anybody.
+        if session || principal(request)
+          @mutex.synchronize { @inflight[inflight_key(session, request, id)]? }.try &.[1].cancel
+        end
       else
         peer = Server::Peer.new(Server::TransportKind::HTTP, Server::NullOutbound.new, Server::CancelToken.new,
           session, principal(request), request, header_version, @sessions)
