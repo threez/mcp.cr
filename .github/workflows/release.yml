@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: crystal-lang/install-crystal@v1
         with:
-          crystal: 1.22.2
+          crystal: 1.22.3
       - run: shards install
       - name: Check that the tag matches shard.yml and MCP::VERSION
         run: |
