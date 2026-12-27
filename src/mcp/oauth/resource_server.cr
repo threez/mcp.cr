@@ -5,6 +5,8 @@ module MCP
     # token to the MCP handler. Values sent by clients are removed.
     TOKEN_HEADER    = "X-Mcp-Oauth-Token"
     METADATA_HEADER = "X-Mcp-Oauth-Resource-Metadata"
+    # Marks requests to paths that `ResourceServer` does not protect.
+    UNPROTECTED_HEADER = "X-Mcp-Oauth-Unprotected"
 
     # What a verifier learned about an access token.
     struct TokenInfo
@@ -110,11 +112,15 @@ module MCP
         request = context.request
         request.headers.delete(TOKEN_HEADER)
         request.headers.delete(METADATA_HEADER)
+        request.headers.delete(UNPROTECTED_HEADER)
         path = request.path
         if request.method.in?("GET", "HEAD") && (path == @metadata_path || path == "/.well-known/oauth-protected-resource")
           return serve_metadata(context)
         end
-        return call_next(context) unless @paths.includes?(path)
+        unless @paths.includes?(path)
+          request.headers[UNPROTECTED_HEADER] = "1"
+          return call_next(context)
+        end
         # CORS preflights carry no credentials.
         return call_next(context) if request.method == "OPTIONS"
 

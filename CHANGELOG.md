@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Security:** without a session and a principal, `notifications/cancelled`
   over HTTP is ignored. Any client could cancel the requests of others by
   guessing the request id.
+- **Security:** behind an `OAuth::ResourceServer`, an `HTTPHandler` without
+  `path:` answered requests to every other path (even `/mcp/`) without a token.
+  It now passes them on. Setups with `path:`, as in the README, were not affected.
 - `Subscription#close` stops delivery from legacy servers too.
 - A slow request that finished just as it was switched to SSE could change the
   headers of the finished response.

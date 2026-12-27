@@ -73,6 +73,11 @@ module MCP
       if (path = @path) && request.path != path
         return call_next(context)
       end
+      # Without a path of its own, the handler must not answer on paths that a
+      # `OAuth::ResourceServer` in front let through without a token.
+      if @path.nil? && request.headers.has_key?(OAuth::UNPROTECTED_HEADER)
+        return call_next(context)
+      end
       if duplicated = SINGLE_HEADERS.find { |h| request.headers.get?(h).try(&.size.> 1) }
         return error(context, 400, MCP::Error.invalid_request("Repeated #{duplicated} header"))
       end
