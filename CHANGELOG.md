@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-27
+
 ### Fixed
 
 - Numbers beyond 32 or 64 bits no longer raise `OverflowError`. An error
@@ -74,5 +76,6 @@ First release.
   `schema.json` of each revision, and fixtures that pass the official MCP
   conformance suite (servers and clients, including OAuth) in CI.
 
-[Unreleased]: https://github.com/threez/mcp.cr/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/threez/mcp.cr/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/threez/mcp.cr/compare/v1.0.0...v1.0.2
 [1.0.0]: https://github.com/threez/mcp.cr/releases/tag/v1.0.0
