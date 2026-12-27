@@ -371,7 +371,8 @@ module MCP
     def handle_notification(notification : JSONRPC::Notification, peer : Peer) : Nil
       case notification.method
       when "notifications/initialized"
-        peer.session.try &.initialized = true
+        # `initialize` already marked the session. On stdio this notification
+        # may overtake it, so it must not count as the handshake.
       else
         Log.debug { "ignoring notification #{notification.method}" }
       end

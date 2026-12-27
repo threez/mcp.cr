@@ -103,4 +103,41 @@ describe "robustness" do
       batch.valid_response?("s", JSON.parse(%({"role":"assistant","model":"m","content":{"type":"text","text":"x"}}))).should be_true
     end
   end
+
+  describe "initialization" do
+    it "accepts initialize and notifications/initialized sent in one go" do
+      wire = Wire.new(demo_server)
+      params = {"protocolVersion" => json(LEGACY), "capabilities" => json({} of String => String)}
+      wire.send(legacy_request(1, "initialize", params) + "\n" + MCP::JSONRPC.notification("notifications/initialized"))
+      wire.receive["result"]["protocolVersion"].should eq LEGACY
+      wire.close
+    end
+
+    it "does not treat notifications/initialized as a handshake" do
+      wire = Wire.new(demo_server)
+      wire.send(MCP::JSONRPC.notification("notifications/initialized"))
+      wire.call(legacy_request(1, "tools/list"))["error"]["code"].should eq(-32602)
+      wire.close
+    end
+
+    it "sends the negotiated version with notifications/initialized" do
+      versions = [] of String?
+      handlers = plain_server do |ctx, msg|
+        m = msg || next
+        case m["method"]?
+        when "initialize"
+          reply(ctx, m["id"], {protocolVersion: LEGACY, capabilities: {} of String => String, serverInfo: {name: "f", version: "1"}})
+        when "notifications/initialized"
+          versions << ctx.request.headers["MCP-Protocol-Version"]?
+          ctx.response.status_code = 202
+        else
+          ctx.response.status_code = 400
+        end
+      end
+      with_http_server(handlers) do |url|
+        MCP::Client.http(url).connect
+        versions.should eq [LEGACY]
+      end
+    end
+  end
 end

@@ -326,7 +326,7 @@ module MCP
       @server_info = result["serverInfo"]?
       @instructions = result["instructions"]?.try &.as_s?
       @era = Protocol::Era::Legacy
-      @transport.notify(JSONRPC::Notification.new("notifications/initialized"), legacy_headers("notifications/initialized"))
+      @transport.notify(JSONRPC::Notification.new("notifications/initialized"), HTTP::Headers{"MCP-Protocol-Version" => version})
       @transport.legacy_initialized(version)
     end
 

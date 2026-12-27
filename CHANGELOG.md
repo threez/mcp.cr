@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Malformed `roots/list` and sampling answers are rejected instead of raising
   in the handler, and a `null` argument for a property with a boolean schema
   no longer fails the call.
+- `notifications/initialized` no longer counts as the handshake. A stdio
+  client that sent it right behind `initialize` got "Already initialized".
+- The client sends `MCP-Protocol-Version` with `notifications/initialized`.
 
 ## [1.0.0] - 2026-12-19
 
