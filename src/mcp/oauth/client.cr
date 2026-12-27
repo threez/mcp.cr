@@ -219,6 +219,9 @@ module MCP
       # with *challenge* (401 or 403). Raises `AuthorizationError`.
       def authorize(server_url : URI, challenge : Challenge?) : Nil
         @mutex.synchronize { authorize_unlocked(server_url, challenge) }
+      rescue ex : IO::Error | OpenSSL::SSL::Error | URI::Error | JSON::ParseException | KeyError | TypeCastError | ArgumentError | OverflowError
+        # Unreachable servers and malformed answers.
+        raise AuthorizationError.new(ex.message)
       end
 
       private def authorize_unlocked(server_url : URI, challenge : Challenge?) : Nil

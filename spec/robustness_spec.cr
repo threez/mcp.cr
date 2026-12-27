@@ -181,4 +181,41 @@ describe "robustness" do
       response.headers["Content-Type"].should eq "application/json"
     end
   end
+
+  describe "client transport errors" do
+    it "reports a failed TLS handshake as TransportError" do
+      with_http_server(plain_server { }) do |url|
+        expect_raises(MCP::Client::TransportError) do
+          MCP::Client.http(url.sub("http:", "https:")).connect
+        end
+      end
+    end
+
+    it "reports unreachable or malformed authorization servers as TransportError" do
+      closed = TCPServer.open("127.0.0.1", 0, &.local_address.port)
+      base = ""
+      issuer = ""
+      handlers = plain_server do |ctx, _msg|
+        case ctx.request.path
+        when "/prm"
+          ctx.response.print({resource: base, authorization_servers: [issuer]}.to_json)
+        when "/.well-known/oauth-authorization-server"
+          ctx.response.print({issuer: base, code_challenge_methods_supported: ["S256"], registration_endpoint: "#{base}/register"}.to_json)
+        when "/register"
+          ctx.response.print("not json")
+        else
+          ctx.response.status_code = 401
+          ctx.response.headers["WWW-Authenticate"] = %(Bearer resource_metadata="#{base}/prm")
+        end
+      end
+      with_http_server(handlers) do |url|
+        base = url
+        ["http://127.0.0.1:#{closed}", url].each do |as_url|
+          issuer = as_url
+          client = MCP::Client.http(url, auth: MCP::OAuth::Authorizer.new)
+          expect_raises(MCP::Client::TransportError, /authorization failed/) { client.connect }
+        end
+      end
+    end
+  end
 end

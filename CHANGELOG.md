@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Subscription#close` stops delivery from legacy servers too.
 - A slow request that finished just as it was switched to SSE could change the
   headers of the finished response.
+- TLS failures and unreachable or malformed authorization servers raise
+  `TransportError` like every other connection problem.
 
 ## [1.0.0] - 2026-12-19
 

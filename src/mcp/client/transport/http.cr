@@ -130,7 +130,7 @@ module MCP
             response = resume(client, request, on_notification, stream)
           end
           response
-        rescue ex : IO::Error | Socket::Error | SSEParser::TooLarge
+        rescue ex : IO::Error | Socket::Error | OpenSSL::SSL::Error | SSEParser::TooLarge
           case outcome
           when :timeout   then raise TimeoutError.new("#{request.method} timed out after #{timeout}")
           when :cancelled then raise Cancelled.new
@@ -174,7 +174,7 @@ module MCP
           client = new_client(5.seconds)
           begin
             client.delete(path, headers: build_headers(HTTP::Headers.new))
-          rescue IO::Error | Socket::Error
+          rescue IO::Error | Socket::Error | OpenSSL::SSL::Error
           ensure
             client.close rescue nil
           end
@@ -288,7 +288,7 @@ module MCP
           unless response.status_code == 202 || response.success?
             raise TransportError.new("server rejected message: HTTP #{response.status_code}", response.status_code, response.body)
           end
-        rescue ex : IO::Error | Socket::Error
+        rescue ex : IO::Error | Socket::Error | OpenSSL::SSL::Error
           raise TransportError.new("HTTP request failed: #{ex.message}")
         ensure
           client.close rescue nil
@@ -345,7 +345,7 @@ module MCP
                   end
                 end
               end
-            rescue IO::Error | Socket::Error | SSEParser::TooLarge
+            rescue IO::Error | Socket::Error | OpenSSL::SSL::Error | SSEParser::TooLarge
             ensure
               ready.close unless ready.closed?
               client.close rescue nil
