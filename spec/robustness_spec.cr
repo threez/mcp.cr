@@ -140,4 +140,45 @@ describe "robustness" do
       end
     end
   end
+
+  describe "cancellation" do
+    it "does not let anonymous clients cancel each other" do
+      with_http_server([MCP::HTTPHandler.new(demo_server, path: "/mcp")] of HTTP::Handler) do |url|
+        done = Channel(String).new(1)
+        spawn do
+          params = {"name" => json("sleepy"), "arguments" => json({"ms" => 300})}
+          done.send(http_post(url, modern_request(7, "tools/call", params), mcp_headers("tools/call", "sleepy")).body)
+        end
+        sleep 100.milliseconds
+        note = MCP::JSONRPC.notification("notifications/cancelled", {"requestId" => json(7)})
+        http_post(url, note, mcp_headers("notifications/cancelled")).status_code.should eq 202
+        done.receive.should contain "awake"
+      end
+    end
+
+    it "stops delivery when a legacy subscription is closed" do
+      server = demo_server
+      server.protocol_versions = [LEGACY]
+      client = MCP::Client.memory(server)
+      received = [] of String
+      sub = client.listen(uris: ["demo://status"]) { |n| received << n.method }
+      server.notify_resource_updated("demo://status")
+      sleep 50.milliseconds
+      sub.close
+      server.notify_resource_updated("demo://status")
+      sleep 50.milliseconds
+      received.size.should eq 1
+      client.close
+    end
+  end
+
+  describe "SSE" do
+    it "does not switch a finished response to a stream" do
+      response = HTTP::Server::Response.new(IO::Memory.new)
+      outbound = MCP::Server::HTTPOutbound.new(response)
+      outbound.finish("{}").should be_true
+      expect_raises(MCP::Server::Closed) { outbound.start_stream }
+      response.headers["Content-Type"].should eq "application/json"
+    end
+  end
 end

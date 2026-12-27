@@ -31,7 +31,10 @@ module MCP
 
       # Switches to SSE now (for streams that must open immediately).
       def start_stream : Nil
-        @mutex.synchronize { start_stream_unlocked }
+        @mutex.synchronize do
+          raise Closed.new("response closed") if @closed
+          start_stream_unlocked
+        end
       end
 
       def send(message : String) : Nil

@@ -614,7 +614,7 @@ module MCP
         subscription = Subscription.new(nil)
         previous = @notification_handler
         @notification_handler = ->(n : JSONRPC::Notification) do
-          handler.call(n)
+          handler.call(n) unless subscription.cancel_channel.closed?
           previous.try &.call(n)
         end
         subscription.acknowledge({} of String => JSON::Any)

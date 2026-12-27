@@ -147,7 +147,11 @@ module MCP
         return error(context, status, err)
       end
       if id = Server.cancelled_id(message)
-        @mutex.synchronize { @inflight[inflight_key(session, request, id)]? }.try &.[1].cancel
+        # Request ids are only unique per client: without a session or a
+        # principal the request could belong to anybody.
+        if session || principal(request)
+          @mutex.synchronize { @inflight[inflight_key(session, request, id)]? }.try &.[1].cancel
+        end
       else
         peer = Server::Peer.new(Server::TransportKind::HTTP, Server::NullOutbound.new, Server::CancelToken.new,
           session, principal(request), request, header_version, @sessions)

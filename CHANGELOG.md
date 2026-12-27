@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `notifications/initialized` no longer counts as the handshake. A stdio
   client that sent it right behind `initialize` got "Already initialized".
 - The client sends `MCP-Protocol-Version` with `notifications/initialized`.
+- **Security:** without a session and a principal, `notifications/cancelled`
+  over HTTP is ignored. Any client could cancel the requests of others by
+  guessing the request id.
+- `Subscription#close` stops delivery from legacy servers too.
+- A slow request that finished just as it was switched to SSE could change the
+  headers of the finished response.
 
 ## [1.0.0] - 2026-12-19
 
