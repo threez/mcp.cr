@@ -229,7 +229,9 @@ describe "MCP::Server (modern era, 2026-07-28)" do
       wire = Wire.new(demo_server)
       r1 = wire.call(modern_request(1, "tools/call", {"name" => json("confirm")}, elicit_caps))["result"]
       state = r1["requestState"].as_s
-      tampered = state.sub(/.\z/) { |c| c == "A" ? "B" : "A" }
+      # Not the last character: some of its bits are unused, so another one can
+      # stand for the same signature.
+      tampered = state.sub(/\.(.)/) { |_, m| m[1] == "A" ? ".B" : ".A" }
       wire.call(modern_request(2, "tools/call", {"name" => json("confirm"), "requestState" => json(tampered)}, elicit_caps))["error"]["code"].should eq -32602
       # same state, different request (another tool)
       wire.call(modern_request(3, "tools/call", {"name" => json("two_rounds"), "requestState" => json(state)}, elicit_caps))["error"]["code"].should eq -32602
