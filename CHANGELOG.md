@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Numbers beyond 32 or 64 bits no longer raise `OverflowError`. An error
+  response with a huge `code` ended the stdio server and client loops; a huge
+  integer argument mirrored into a header answered `500`.
+
 ## [1.0.0] - 2026-12-19
 
 First release.

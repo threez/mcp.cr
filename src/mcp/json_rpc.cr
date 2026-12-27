@@ -240,6 +240,7 @@ module MCP
         if err = obj["error"]?
           eh = err.as_h? || raise MCP::Error.invalid_request("error must be an object")
           code = eh["code"]?.try(&.as_i64?) || raise MCP::Error.invalid_request("error.code must be an integer")
+          raise MCP::Error.invalid_request("error.code is out of range") unless Int32::MIN <= code <= Int32::MAX
           message = eh["message"]?.try(&.as_s?) || ""
           Response.new(id, nil, ErrorObject.new(code.to_i32, message, eh["data"]?))
         else

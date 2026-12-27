@@ -24,7 +24,7 @@ module MCP
       case raw = value.raw
       when String  then encode(raw)
       when Int64   then raw.to_s
-      when Float64 then raw == raw.round ? raw.to_i64.to_s : nil
+      when Float64 then MCP.integral?(raw).try(&.to_s)
       when Bool    then raw.to_s
       end
     end
@@ -73,7 +73,7 @@ module MCP
         # Plain decimal only (no hex, exponent or sign tricks), within the
         # range JavaScript integers can represent exactly.
         return false unless decoded.matches?(/\A-?\d+(\.\d+)?\z/)
-        return false if raw.abs > MAX_SAFE_INTEGER
+        return false unless -MAX_SAFE_INTEGER <= raw <= MAX_SAFE_INTEGER
         num = decoded.to_f64? || return false
         num == raw.to_f64
       else

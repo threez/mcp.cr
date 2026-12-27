@@ -1,4 +1,11 @@
 module MCP
+  # The integer *value* stands for, or `nil` if it has a fraction or does not
+  # fit 64 bits.
+  # :nodoc:
+  def self.integral?(value : Float64) : Int64?
+    value.to_i64 if value == value.round && -9.223372036854775808e18 <= value < 9.223372036854775808e18
+  end
+
   # The arguments of a tool call, already validated against the tool's
   # `inputSchema`.
   struct Arguments
@@ -37,7 +44,7 @@ module MCP
       value = self[key]? || return
       case raw = value.raw
       when Int64   then raw
-      when Float64 then raw == raw.round ? raw.to_i64 : nil
+      when Float64 then MCP.integral?(raw)
       end
     end
 

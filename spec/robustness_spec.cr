@@ -1,0 +1,80 @@
+require "./spec_helper"
+
+# Hostile or unlucky input that must be answered, not crash a fiber.
+
+private def http_post(url : String, body : String, headers : HTTP::Headers) : HTTP::Client::Response
+  HTTP::Client.post(url + "/mcp", headers: headers, body: body)
+end
+
+private def plain_server(&block : HTTP::Server::Context, JSON::Any? ->) : Array(HTTP::Handler)
+  handler = ProcHandler.new do |ctx|
+    body = ctx.request.body.try(&.gets_to_end)
+    block.call(ctx, body && !body.empty? ? (JSON.parse(body) rescue nil) : nil)
+    nil
+  end
+  [handler] of HTTP::Handler
+end
+
+private def reply(ctx, id, result) : Nil
+  ctx.response.content_type = "application/json"
+  ctx.response.print({jsonrpc: "2.0", id: id, result: result}.to_json)
+end
+
+describe "robustness" do
+  describe "numbers" do
+    it "keeps serving stdio after an error code that does not fit 32 bits" do
+      wire = Wire.new(demo_server)
+      wire.send(%({"jsonrpc":"2.0","id":1,"error":{"code":99999999999,"message":"x"}}))
+      wire.receive["error"]["code"].should eq(-32600)
+      wire.call(modern_request(2, "tools/list"))["result"]["tools"].as_a.should_not be_empty
+      wire.close
+    end
+
+    it "compares header values with integers of any size" do
+      MCP::HeaderValue.matches?("1", JSON::Any.new(Int64::MIN)).should be_false
+      MCP::HeaderValue.matches?("-5", JSON::Any.new(-5_i64)).should be_true
+      with_http_server([MCP::HTTPHandler.new(demo_server, path: "/mcp")] of HTTP::Handler) do |url|
+        headers = mcp_headers("tools/call", "region")
+        headers["Mcp-Param-Region"] = "eu"
+        headers["Mcp-Param-Shard"] = "1"
+        body = modern_request(1, "tools/call", {"name" => json("region"), "arguments" => json({"region" => "eu", "shard" => Int64::MIN})})
+        res = http_post(url, body, headers)
+        res.status_code.should eq 400
+        JSON.parse(res.body)["error"]["code"].should eq(-32020)
+      end
+    end
+
+    it "treats floats beyond 64 bits as non-integers" do
+      MCP::HeaderValue.encode(JSON::Any.new(1e300)).should be_nil
+      MCP::Arguments.new({"n" => JSON::Any.new(1e300)}).int?("n").should be_nil
+      MCP::Arguments.new({"n" => JSON::Any.new(3.0)}).int?("n").should eq 3
+    end
+
+    it "reports a violated limit beyond 64 bits" do
+      schema = JSON.parse(%({"type":"number","maximum":1e300}))
+      MCP::Schema.validate(schema, JSON::Any.new(1e301)).size.should eq 1
+    end
+
+    it "accepts huge ttlMs and total values from a server" do
+      handlers = plain_server do |ctx, msg|
+        m = msg || next
+        case m["method"]?
+        when "server/discover"
+          reply(ctx, m["id"], {resultType: "complete", supportedVersions: [MODERN], capabilities: {tools: {} of String => String}, ttlMs: 0, cacheScope: "private"})
+        when "tools/list"
+          reply(ctx, m["id"], {resultType: "complete", tools: [] of String, ttlMs: 1e300, cacheScope: "private"})
+        when "resources/list"
+          reply(ctx, m["id"], {resultType: "complete", resources: [] of String, ttlMs: Int64::MAX, cacheScope: "private"})
+        when "completion/complete"
+          reply(ctx, m["id"], {resultType: "complete", completion: {values: ["a"], total: 99_999_999_999}})
+        end
+      end
+      with_http_server(handlers) do |url|
+        client = MCP::Client.http(url)
+        client.list_tools.should be_empty
+        client.list_resources.should be_empty
+        client.complete("ref/prompt", "p", "a", "").values.should eq ["a"]
+      end
+    end
+  end
+end
