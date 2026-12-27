@@ -158,10 +158,11 @@ module MCP
         end
         true
       when "sampling/createMessage"
-        resp["role"]?.try(&.as_s?) && resp.has_key?("content") && resp["model"]?.try(&.as_s?) ? true : false
+        return false unless resp["role"]?.try(&.as_s?) && resp.has_key?("content") && resp["model"]?.try(&.as_s?)
+        InputBatch.blocks(response).all? { |b| !b.as_h?.nil? }
       when "roots/list"
         roots = resp["roots"]?.try(&.as_a?) || return false
-        roots.all? { |r| !r["uri"]?.try(&.as_s?).nil? }
+        roots.all? { |r| !r.as_h?.try(&.["uri"]?).try(&.as_s?).nil? }
       else
         true
       end

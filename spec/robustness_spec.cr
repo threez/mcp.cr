@@ -77,4 +77,30 @@ describe "robustness" do
       end
     end
   end
+
+  describe "tool arguments" do
+    it "accepts null for a property with a boolean schema" do
+      server = MCP::Server.new("s", "1")
+      schema = JSON.parse(%({"type":"object","properties":{"any":true}}))
+      server.add_tool(MCP::Protocol::Tool.new("t", schema)) { |_args, _ctx| "ok" }
+      wire = Wire.new(server)
+      params = {"name" => json("t"), "arguments" => json({"any" => nil})}
+      wire.call(modern_request(1, "tools/call", params))["result"]["content"][0]["text"].should eq "ok"
+      wire.close
+    end
+  end
+
+  describe "client input" do
+    it "rejects malformed roots and sampling answers" do
+      caps = JSON.parse(%({"roots":{},"sampling":{}}))
+      batch = MCP::InputBatch.new(caps, MCP::Protocol::Era::Modern, MODERN)
+      batch.roots(:roots)
+      batch.sample(:s, "hi", max_tokens: 1)
+      batch.valid_response?("roots", JSON.parse(%({"roots":["str"]}))).should be_false
+      batch.valid_response?("roots", JSON.parse(%({"roots":[{"uri":"file:///x"}]}))).should be_true
+      batch.valid_response?("s", JSON.parse(%({"role":"assistant","model":"m","content":"text"}))).should be_false
+      batch.valid_response?("s", JSON.parse(%({"role":"assistant","model":"m","content":[1]}))).should be_false
+      batch.valid_response?("s", JSON.parse(%({"role":"assistant","model":"m","content":{"type":"text","text":"x"}}))).should be_true
+    end
+  end
 end

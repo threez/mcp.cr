@@ -630,7 +630,7 @@ module MCP
       required = schema["required"]?.try(&.as_a?).try(&.compact_map(&.as_s?)) || [] of String
       args.reject do |key, value|
         next false if !value.raw.nil? || required.includes?(key)
-        type = props[key]?.try(&.["type"]?)
+        type = props[key]?.try(&.as_h?).try(&.["type"]?)
         allows_null = type.nil? || type == "null" || type.as_a?.try(&.includes?(JSON::Any.new("null")))
         !allows_null
       end

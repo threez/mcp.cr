@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Numbers beyond 32 or 64 bits no longer raise `OverflowError`. An error
   response with a huge `code` ended the stdio server and client loops; a huge
   integer argument mirrored into a header answered `500`.
+- Malformed `roots/list` and sampling answers are rejected instead of raising
+  in the handler, and a `null` argument for a property with a boolean schema
+  no longer fails the call.
 
 ## [1.0.0] - 2026-12-19
 
