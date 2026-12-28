@@ -1,5 +1,5 @@
 name: mcp
-version: 1.0.2
+version: 1.1.0
 description: >
   Model Context Protocol (MCP) server and client for Crystal. Speaks
   2026-07-28 and the legacy 2025-11-25 / 2025-06-18 / 2025-03-26 revisions
@@ -19,6 +19,10 @@ development_dependencies:
     version: ~> 1.7.0
   mux:
     github: threez/mux.cr
+  # Only for src/mcp/prometheus.cr. Needs Crystal 1.22.
+  prometheus:
+    github: threez/prometheus.cr
+    version: ~> 0.4
   kemal:
     github: kemalcr/kemal
     version: ~> 1.15

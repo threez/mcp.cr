@@ -215,6 +215,58 @@ HTTP GET). `server.close` ends all subscriptions gracefully.
 `request_state_ttl`, `keepalive_interval`, `logging` (the deprecated logging
 capability; `ctx.log_info(...)` etc.).
 
+### Prometheus metrics
+
+`MCP::PrometheusCollector` exports the requests and tool calls of a server. It is
+opt-in and needs the shard [prometheus](https://github.com/threez/prometheus.cr)
+and Crystal >= 1.22. Add it to your `shard.yml`:
+
+```yaml
+dependencies:
+  prometheus:
+    github: threez/prometheus.cr
+    version: ~> 0.4
+```
+
+Then load the collector explicitly:
+
+```crystal
+require "mcp"
+require "mcp/prometheus"
+require "prometheus/server"
+
+registry = Prometheus::Registry.new
+registry.register MCP::PrometheusCollector.new(server)
+
+metrics = Prometheus::Server.new(registry, port: 9464)
+spawn { metrics.listen }
+```
+
+The metrics, with their labels in parentheses:
+
+- `mcp_server_requests_total` (`method`, `outcome`) – `ok`, `error` or `cancelled`
+- `mcp_server_request_errors_total` (`method`, `code`) – JSON-RPC errors
+- `mcp_server_request_duration_seconds` (`method`) – histogram
+- `mcp_server_requests_in_flight`
+- `mcp_server_tool_calls_total` (`tool`, `outcome`) – `ok`, `error`, `cancelled` or `input_required`
+- `mcp_server_tool_duration_seconds` (`tool`) – histogram
+- `mcp_server_sessions` – legacy HTTP sessions
+- `mcp_server_subscriptions` – open `subscriptions/listen` streams
+
+About the labels and values:
+
+- Every series has the label `server`, the name of the server. Use
+  `PrometheusCollector.new({"a" => server, "b" => other})` or `add` to export several.
+- A tool that raises or returns an error result has the outcome `error`, but its
+  request is `ok`: to the protocol it is an answer like any other.
+- Clients cannot create series: unknown methods are `other`, and calls of unknown
+  tools only count as failed requests.
+- HTTP requests that are rejected before they reach the server (foreign `Host`,
+  unknown session, malformed JSON) are not counted.
+
+For other kinds of monitoring include `MCP::Server::Observer` in a class of your
+own and pass it to `server.add_observer`.
+
 ## OAuth
 
 The server side is a resource server in front of the MCP endpoint (RFC 9728

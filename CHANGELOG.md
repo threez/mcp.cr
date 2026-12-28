@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-28
+
+### Added
+
+- Prometheus metrics (opt-in): `require "mcp/prometheus"` and register
+  `MCP::PrometheusCollector.new(server)`. It exports requests, JSON-RPC errors,
+  tool calls, durations, sessions and subscriptions. Needs the shard
+  [prometheus](https://github.com/threez/prometheus.cr) and Crystal >= 1.22.
+- `Server#add_observer` with `Server::Observer`, for other kinds of monitoring.
+
 ## [1.0.2] - 2026-12-27
 
 ### Fixed
