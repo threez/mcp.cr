@@ -33,7 +33,7 @@ require "wait_group"
 # server.run_stdio
 # ```
 module MCP
-  VERSION = "1.0.2"
+  VERSION = "1.1.0"
 
   Log = ::Log.for("mcp")
 end
@@ -54,6 +54,7 @@ require "./mcp/server/session"
 require "./mcp/server/inputs"
 require "./mcp/server/context"
 require "./mcp/server/subscriptions"
+require "./mcp/server/observer"
 require "./mcp/server/server"
 require "./mcp/server/dsl"
 require "./mcp/server/annotations"

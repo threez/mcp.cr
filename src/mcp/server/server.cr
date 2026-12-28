@@ -44,9 +44,11 @@ module MCP
       getter session : Session?
       # A `WWW-Authenticate` challenge to send (HTTP).
       getter www_authenticate : String?
+      # The JSON-RPC code when the request was answered with an error.
+      getter error_code : Int32?
 
       def initialize(@body : String?, @status : Int32 = 200, @session : Session? = nil,
-                     @www_authenticate : String? = nil)
+                     @www_authenticate : String? = nil, @error_code : Int32? = nil)
       end
 
       def self.none : Reply
@@ -92,6 +94,8 @@ module MCP
     @completions = {} of String => CompletionHandler
     @declared = Set(String).new
     @legacy_connections = Set(Session).new
+    # Replaced as a whole, so that requests can read it without a lock.
+    @observers = [] of Observer
     @mutex = Mutex.new
     @secret : Bytes
 
@@ -337,8 +341,35 @@ module MCP
                      "resources/list", "resources/templates/list", "resources/read", "prompts/list",
                      "prompts/get", "completion/complete"}
 
+    # Tells *observer* about all requests from now on.
+    def add_observer(observer : Observer) : Nil
+      @mutex.synchronize { @observers += [observer] }
+    end
+
+    def remove_observer(observer : Observer) : Nil
+      @mutex.synchronize { @observers = @observers.reject(&.same?(observer)) }
+    end
+
     # Handles one request and returns the reply to send.
     def handle_request(request : JSONRPC::Request, peer : Peer) : Reply
+      observers = @observers
+      return answer(request, peer) if observers.empty?
+      observers.each(&.request_started(request.method))
+      started = Time.instant
+      reply = answer(request, peer)
+      elapsed = Time.instant - started
+      outcome = if reply.error_code
+                  Observer::Outcome::Error
+                elsif reply.body.nil?
+                  Observer::Outcome::Cancelled
+                else
+                  Observer::Outcome::Ok
+                end
+      observers.each(&.request_finished(request.method, elapsed, outcome, reply.error_code))
+      reply
+    end
+
+    private def answer(request : JSONRPC::Request, peer : Peer) : Reply
       modern_claim = modern_claim?(request, peer)
       unless KNOWN_METHODS.includes?(request.method)
         raise MCP::Error.method_not_found(request.method, modern_claim && peer.transport.http? ? 404 : nil)
@@ -356,14 +387,15 @@ module MCP
       Reply.new(JSONRPC.result(request.id, finish(result, ctx)))
     rescue ex : MCP::Error
       return Reply.none if peer.cancel.cancelled?
-      Reply.new(JSONRPC.error(request.id, ex), ex.http_status || 200, nil, ex.www_authenticate)
+      Reply.new(JSONRPC.error(request.id, ex), ex.http_status || 200, nil, ex.www_authenticate, ex.code)
     rescue Cancelled
       Reply.none
     rescue ex
       # Internal errors are reported in-band (HTTP 200) without leaking the
       # exception message.
       Log.error(exception: ex) { "unhandled error in #{request.method}" }
-      Reply.new(JSONRPC.error(request.id, MCP::Error.internal))
+      error = MCP::Error.internal
+      Reply.new(JSONRPC.error(request.id, error), error_code: error.code)
     end
 
     # Handles a notification from the client. Cancellation is handled by
@@ -522,7 +554,7 @@ module MCP
       end
       Reply.new(JSONRPC.result(request.id, result), 200, created)
     rescue ex : MCP::Error
-      Reply.new(JSONRPC.error(request.id, ex), ex.http_status || 200)
+      Reply.new(JSONRPC.error(request.id, ex), ex.http_status || 200, error_code: ex.code)
     end
 
     # Adds the era-specific fields every result carries.
@@ -595,6 +627,35 @@ module MCP
     private def call_tool(ctx : Context) : Hash(String, JSON::Any)
       name = string_param!(ctx, "name")
       definition = tool?(name) || raise MCP::Error.invalid_params("Unknown tool: #{name}")
+      observe_tool(name, ctx) { run_tool(definition, ctx) }
+    end
+
+    private def observe_tool(name : String, ctx : Context, & : -> Hash(String, JSON::Any)) : Hash(String, JSON::Any)
+      observers = @observers
+      return yield if observers.empty?
+      outcome = Observer::Outcome::Error
+      started = Time.instant
+      begin
+        result = yield
+        if ctx.cancelled?
+          outcome = Observer::Outcome::Cancelled
+        elsif result["resultType"]? == "input_required"
+          outcome = Observer::Outcome::InputRequired
+        elsif result["isError"]? != true
+          outcome = Observer::Outcome::Ok
+        end
+        result
+      rescue ex : Cancelled
+        outcome = Observer::Outcome::Cancelled
+        raise ex
+      ensure
+        elapsed = Time.instant - started
+        observers.each(&.tool_finished(name, elapsed, outcome))
+      end
+    end
+
+    private def run_tool(definition : ToolDef, ctx : Context) : Hash(String, JSON::Any)
+      name = definition.tool.name
       args_any = ctx.params["arguments"]?
       args = if args_any.nil? || args_any.raw.nil?
                {} of String => JSON::Any
